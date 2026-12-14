@@ -1,7 +1,7 @@
 'use strict';
 
 const { app, BrowserWindow, ipcMain } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, spawnSync, execFile } = require('child_process');
 const path = require('path');
 const os   = require('os');
 const fs   = require('fs');
@@ -13,6 +13,8 @@ let startTime   = null;
 let stats       = { songs: 0, skips: 0 };
 
 const STOP_GRACE_MS = 3000;
+const IS_WIN        = process.platform === 'win32';
+const SYSTEM32      = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 
 const settingsPath = path.join(os.homedir(), '.ayame-launcher.json');
 function loadSettings() {
@@ -78,14 +80,16 @@ ipcMain.on('bot-start', (_event, dir) => {
   startTime = Date.now();
   stats     = { songs: 0, skips: 0 };
 
-  // Sin shell: npm se ejecuta directamente. detached crea un grupo de procesos
-  // propio para poder parar npm y el node del bot juntos.
-  const proc = spawn('npm', ['start'], {
-    cwd: dir,
-    detached: true,
-    env: { ...process.env, FORCE_COLOR: '1' },
-  });
+  const env = { ...process.env, FORCE_COLOR: '1' };
+  // Windows: npm es un .cmd y solo se puede lanzar a través de cmd.exe. La orden
+  // es fija (la carpeta va en cwd), así que no hay texto del usuario en la shell.
+  // Linux/macOS: sin shell; detached crea un grupo de procesos propio para poder
+  // parar npm y el node del bot juntos.
+  const proc = IS_WIN
+    ? spawn(path.join(SYSTEM32, 'cmd.exe'), ['/d', '/s', '/c', 'npm start'], { cwd: dir, env, windowsHide: true })
+    : spawn('npm', ['start'], { cwd: dir, env, detached: true });
   botProcess = proc;
+  winRamMB   = 0;
 
   proc.stdout.on('data', d => {
     const text = d.toString();
@@ -119,12 +123,24 @@ function signalGroup(proc, signal) {
   try { proc.kill(signal); } catch {}
 }
 
-/** SIGTERM al grupo (el bot sale de voz limpiamente) y SIGKILL si no cierra a tiempo. */
+/**
+ * Linux/macOS: SIGTERM al grupo (el bot sale de voz limpiamente) y SIGKILL si no
+ * cierra a tiempo.
+ * Windows: no hay SIGTERM entre procesos, así que se cierra el árbol completo
+ * (cmd, npm, bot, yt-dlp, ffmpeg) con taskkill. Es síncrono para que también
+ * termine cuando el launcher se está cerrando.
+ */
 function killBot() {
   const proc = botProcess;
   if (!proc) return;
   botProcess = null;
   startTime  = null;
+  if (IS_WIN) {
+    const r = spawnSync(path.join(SYSTEM32, 'taskkill.exe'), ['/PID', String(proc.pid), '/T', '/F'],
+      { windowsHide: true, timeout: 5000 });
+    if (r.error || r.status !== 0) proc.kill();
+    return;
+  }
   signalGroup(proc, 'SIGTERM');
   const timer = setTimeout(() => {
     if (proc.exitCode === null && proc.signalCode === null) signalGroup(proc, 'SIGKILL');
@@ -137,8 +153,39 @@ ipcMain.on('bot-stop', () => killBot());
 
 // ── Resource polling ──────────────────────────────────────────────────────────
 
-/** Suma la RAM (RSS) de todos los procesos del grupo del bot (Linux, /proc). */
+// Windows no tiene /proc: se consulta la lista de procesos con PowerShell. Como
+// arrancarlo es lento, se hace en segundo plano cada pocos segundos y se guarda.
+const WIN_RAM_INTERVAL_MS = 10_000;
+let winRamMB = 0;
+
+/** Suma la memoria de rootPid y todos sus descendientes. */
+function treeRamMB(processes, rootPid) {
+  const tree = new Set([rootPid]);
+  for (let size = 0; size !== tree.size;) {
+    size = tree.size;
+    for (const [pid, parent] of processes) if (tree.has(parent)) tree.add(pid);
+  }
+  const bytes = processes.reduce((sum, [pid, , ram]) => sum + (tree.has(pid) ? ram : 0), 0);
+  return Math.round(bytes / 1024 / 1024);
+}
+
+function refreshWinRam() {
+  const proc = botProcess;
+  if (!proc?.pid) return;
+  execFile(path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), [
+    '-NoProfile', '-NonInteractive', '-Command',
+    'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize | ' +
+    'ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.WorkingSetSize)" }',
+  ], { windowsHide: true, timeout: 8000 }, (err, stdout) => {
+    if (err || botProcess !== proc) return;
+    winRamMB = treeRamMB(stdout.trim().split(/\r?\n/).map(l => l.split(' ').map(Number)), proc.pid);
+  });
+}
+if (IS_WIN) setInterval(refreshWinRam, WIN_RAM_INTERVAL_MS);
+
+/** RAM de todos los procesos del bot (Linux: grupo en /proc; Windows: árbol de procesos). */
 function botRamMB() {
+  if (IS_WIN) return botProcess ? winRamMB : 0;
   const pgid = botProcess?.pid;
   if (!pgid || process.platform !== 'linux') return 0;
   let pages = 0;
@@ -187,6 +234,10 @@ ipcMain.on('bot-play', (_, query) => {
 });
 
 // ── Settings ──────────────────────────────────────────────────────────────────
-ipcMain.handle('get-default-dir', () => path.join(os.homedir(), 'Ayame_discord_bot'));
+// Carpeta por defecto: el bot junto al launcher si está ahí; si no, en la carpeta personal.
+ipcMain.handle('get-default-dir', () => {
+  const home = path.join(os.homedir(), 'Ayame_discord_bot');
+  return ['bot', 'Ayame_discord_bot'].map(d => path.join(__dirname, '..', d)).find(isBotDir) ?? home;
+});
 ipcMain.handle('load-settings',   () => loadSettings());
 ipcMain.on('save-settings', (_, d) => saveSettings(d));
