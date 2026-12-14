@@ -183,7 +183,10 @@ body {
 .stat-value.gold { color: var(--gold); }
 .stat-value.ok   { color: var(--ok); }
 
-/* RAM bar */
+.stat-sub  { font-size: 11px; color: var(--txt2); }
+.stat-wide { grid-column: 1 / -1; }
+
+/* RAM bar: parte del total de la app */
 .ram-bar-wrap { background: var(--bg2); border-radius: 4px; height: 6px; overflow: hidden; margin-top: 4px; }
 .ram-bar-fill { height: 100%; background: var(--cr); border-radius: 4px; transition: width 0.5s ease; width: 0%; }
 
@@ -383,15 +386,22 @@ body {
         <div class="card">
           <div class="card-title">💻 Resource Usage</div>
           <div class="stats-grid">
-            <div class="stat-item">
-              <div class="stat-label">Bot RAM</div>
-              <div class="stat-value ok" id="stat-ram">— MB</div>
-              <div class="ram-bar-wrap"><div class="ram-bar-fill" id="ram-bar"></div></div>
+            <div class="stat-item stat-wide">
+              <div class="stat-label">App total (bot + launcher)</div>
+              <div class="stat-value gold" id="res-total-ram">—</div>
+              <div class="stat-sub" id="res-total-cpu">CPU —</div>
             </div>
             <div class="stat-item">
-              <div class="stat-label">System RAM</div>
-              <div class="stat-value" id="stat-sysram">— MB</div>
-              <div class="ram-bar-wrap"><div class="ram-bar-fill" id="sysram-bar" style="background:var(--gold)"></div></div>
+              <div class="stat-label">Bot</div>
+              <div class="stat-value ok" id="res-bot-ram">—</div>
+              <div class="stat-sub" id="res-bot-cpu">Offline</div>
+              <div class="ram-bar-wrap"><div class="ram-bar-fill" id="res-bot-bar"></div></div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-label">Launcher</div>
+              <div class="stat-value" id="res-launcher-ram">—</div>
+              <div class="stat-sub" id="res-launcher-cpu">CPU —</div>
+              <div class="ram-bar-wrap"><div class="ram-bar-fill" id="res-launcher-bar" style="background:var(--gold)"></div></div>
             </div>
           </div>
         </div>

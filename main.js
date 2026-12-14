@@ -1,18 +1,22 @@
 'use strict';
 
 const { app, BrowserWindow, ipcMain } = require('electron');
-const { spawn, spawnSync, execFile } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const os   = require('os');
 const fs   = require('fs');
+const readline = require('readline');
+const { createMonitor } = require('./resources');
 
 let win;
 let botProcess  = null;
 let botDir      = '';
 let startTime   = null;
+let stopping    = false; // Stop pulsado, esperando a que el bot cierre
+let quitting    = false; // se sale del launcher en cuanto el bot cierre
 let stats       = { songs: 0, skips: 0 };
 
-const STOP_GRACE_MS = 3000;
+const STOP_GRACE_MS = 5000;
 const IS_WIN        = process.platform === 'win32';
 const SYSTEM32      = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 
@@ -52,12 +56,19 @@ function createWindow() {
 }
 
 app.whenReady().then(createWindow);
-app.on('window-all-closed', () => { killBot(); app.quit(); });
-app.on('before-quit', () => killBot());
+app.on('window-all-closed', () => app.quit());
+// Antes de salir se espera a que el bot cierre, para que deje el canal de voz.
+app.on('before-quit', event => {
+  if (!botProcess) { monitor.stop(); return; }
+  event.preventDefault();
+  quitting = true;
+  if (win && !win.isDestroyed()) win.hide();
+  killBot();
+});
 
 ipcMain.on('win-minimize', () => win?.minimize());
 ipcMain.on('win-maximize', () => win?.isMaximized() ? win.unmaximize() : win?.maximize());
-ipcMain.on('win-close',    () => { killBot(); app.quit(); });
+ipcMain.on('win-close',    () => app.quit());
 
 // ── Bot process ───────────────────────────────────────────────────────────────
 
@@ -80,7 +91,10 @@ ipcMain.on('bot-start', (_event, dir) => {
   startTime = Date.now();
   stats     = { songs: 0, skips: 0 };
 
+  clearPlayRequests(); // que no suene una petición de la sesión anterior
+
   const env = { ...process.env, FORCE_COLOR: '1' };
+  if (IS_WIN) env.AYAME_LAUNCHER = '1'; // el bot atiende "shutdown" por su entrada estándar
   // Windows: npm es un .cmd y solo se puede lanzar a través de cmd.exe. La orden
   // es fija (la carpeta va en cwd), así que no hay texto del usuario en la shell.
   // Linux/macOS: sin shell; detached crea un grupo de procesos propio para poder
@@ -89,30 +103,29 @@ ipcMain.on('bot-start', (_event, dir) => {
     ? spawn(path.join(SYSTEM32, 'cmd.exe'), ['/d', '/s', '/c', 'npm start'], { cwd: dir, env, windowsHide: true })
     : spawn('npm', ['start'], { cwd: dir, env, detached: true });
   botProcess = proc;
-  winRamMB   = 0;
 
-  proc.stdout.on('data', d => {
-    const text = d.toString();
-    log(text, 'stdout');
+  // Se lee por líneas completas: un bloque de salida puede cortar por la mitad
+  // una línea [AYAME:*] larga o un carácter.
+  readline.createInterface({ input: proc.stdout }).on('line', line => {
+    log(`${line}\n`, 'stdout');
     // Estadísticas a partir de las líneas estructuradas del bot
-    stats.songs += (text.match(/\[AYAME:TRACK\]/g) || []).length;
-    stats.skips += (text.match(/\[AYAME:SKIP\]/g) || []).length;
+    if (line.startsWith('[AYAME:TRACK]')) stats.songs++;
+    if (line.startsWith('[AYAME:SKIP]'))  stats.skips++;
   });
-
-  proc.stderr.on('data', d => log(d.toString(), 'stderr'));
+  readline.createInterface({ input: proc.stderr }).on('line', line => log(`${line}\n`, 'stderr'));
+  proc.stdin.on('error', () => {}); // el bot ya había cerrado
 
   proc.on('error', err => {
     log(`[Launcher] ❌ No se pudo arrancar el bot: ${err.message}\n`, 'stderr');
   });
 
   proc.on('close', code => {
-    // Solo limpiar si este sigue siendo el proceso actual: si se paró y se
-    // volvió a arrancar rápido, el 'close' del viejo no debe olvidar el nuevo.
-    if (botProcess === proc) {
-      botProcess = null;
-      startTime  = null;
-    }
+    botProcess = null;
+    startTime  = null;
+    stopping   = false;
+    clearTimeout(stopTimer);
     send('bot-stopped', code);
+    if (quitting) app.quit();
   });
 
   send('bot-started');
@@ -123,29 +136,35 @@ function signalGroup(proc, signal) {
   try { proc.kill(signal); } catch {}
 }
 
+let stopTimer;
+
 /**
- * Linux/macOS: SIGTERM al grupo (el bot sale de voz limpiamente) y SIGKILL si no
- * cierra a tiempo.
- * Windows: no hay SIGTERM entre procesos, así que se cierra el árbol completo
- * (cmd, npm, bot, yt-dlp, ffmpeg) con taskkill. Es síncrono para que también
- * termine cuando el launcher se está cerrando.
+ * Para el bot sin cortar en seco, para que salga del canal de voz: en
+ * Linux/macOS con SIGTERM al grupo; en Windows, que no tiene SIGTERM entre
+ * procesos, escribiendo "shutdown" en su entrada estándar. Si no cierra a
+ * tiempo, se fuerza. Hasta que llega 'close' no se puede arrancar otro, así
+ * nunca hay dos bots con el mismo token.
  */
 function killBot() {
   const proc = botProcess;
-  if (!proc) return;
-  botProcess = null;
-  startTime  = null;
+  if (!proc || stopping) return;
+  stopping = true;
+  if (IS_WIN) proc.stdin.write('shutdown\n');
+  else signalGroup(proc, 'SIGTERM');
+  stopTimer = setTimeout(() => forceKill(proc), STOP_GRACE_MS);
+}
+
+function forceKill(proc) {
   if (IS_WIN) {
+    // /T: también npm, yt-dlp y ffmpeg
     const r = spawnSync(path.join(SYSTEM32, 'taskkill.exe'), ['/PID', String(proc.pid), '/T', '/F'],
       { windowsHide: true, timeout: 5000 });
     if (r.error || r.status !== 0) proc.kill();
-    return;
+  } else {
+    signalGroup(proc, 'SIGKILL');
   }
-  signalGroup(proc, 'SIGTERM');
-  const timer = setTimeout(() => {
-    if (proc.exitCode === null && proc.signalCode === null) signalGroup(proc, 'SIGKILL');
-  }, STOP_GRACE_MS);
-  timer.unref();
+  // Si ni así llega 'close', no dejar el launcher abierto sin ventana.
+  if (quitting) setTimeout(() => app.exit(1), 2000);
 }
 
 // 'bot-stopped' lo envía el evento 'close' del proceso: no se duplica aquí.
@@ -153,69 +172,17 @@ ipcMain.on('bot-stop', () => killBot());
 
 // ── Resource polling ──────────────────────────────────────────────────────────
 
-// Windows no tiene /proc: se consulta la lista de procesos con PowerShell. Como
-// arrancarlo es lento, se hace en segundo plano cada pocos segundos y se guarda.
-const WIN_RAM_INTERVAL_MS = 10_000;
-let winRamMB = 0;
-
-/** Suma la memoria de rootPid y todos sus descendientes. */
-function treeRamMB(processes, rootPid) {
-  const tree = new Set([rootPid]);
-  for (let size = 0; size !== tree.size;) {
-    size = tree.size;
-    for (const [pid, parent] of processes) if (tree.has(parent)) tree.add(pid);
-  }
-  const bytes = processes.reduce((sum, [pid, , ram]) => sum + (tree.has(pid) ? ram : 0), 0);
-  return Math.round(bytes / 1024 / 1024);
-}
-
-function refreshWinRam() {
-  const proc = botProcess;
-  if (!proc?.pid) return;
-  execFile(path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), [
-    '-NoProfile', '-NonInteractive', '-Command',
-    'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize | ' +
-    'ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.WorkingSetSize)" }',
-  ], { windowsHide: true, timeout: 8000 }, (err, stdout) => {
-    if (err || botProcess !== proc) return;
-    winRamMB = treeRamMB(stdout.trim().split(/\r?\n/).map(l => l.split(' ').map(Number)), proc.pid);
-  });
-}
-if (IS_WIN) setInterval(refreshWinRam, WIN_RAM_INTERVAL_MS);
-
-/** RAM de todos los procesos del bot (Linux: grupo en /proc; Windows: árbol de procesos). */
-function botRamMB() {
-  if (IS_WIN) return botProcess ? winRamMB : 0;
-  const pgid = botProcess?.pid;
-  if (!pgid || process.platform !== 'linux') return 0;
-  let pages = 0;
-  try {
-    for (const pid of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(pid)) continue;
-      try {
-        const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-        const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-        if (Number(fields[2]) !== pgid) continue; // fields[2] = pgrp
-        pages += Number(fs.readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1]);
-      } catch { /* el proceso terminó mientras se leía */ }
-    }
-  } catch { return 0; }
-  return Math.round(pages * 4096 / 1024 / 1024);
-}
+const monitor = createMonitor(() => app.getAppMetrics());
 
 setInterval(() => {
   if (!win || win.isDestroyed()) return;
   const uptime   = startTime ? Math.floor((Date.now() - startTime) / 1000) : 0;
-  const totalmem = os.totalmem();
-  const usedmem  = Math.round((totalmem - os.freemem()) / 1024 / 1024);
 
   send('resource-update', {
-    ram:    botRamMB(),
+    ...monitor.read(botProcess?.pid), // bot y launcher: { ram (MB), cpu (%) }
     uptime,
     songs:  stats.songs,
     skips:  stats.skips,
-    sysRam: usedmem,
-    sysTot: Math.round(totalmem / 1024 / 1024),
   });
 }, 2000);
 
@@ -225,13 +192,28 @@ ipcMain.on('bot-play', (_, query) => {
   const clean = query.replace(/[\r\n]+/g, ' ').trim().slice(0, 500);
   if (!clean) return;
   log(`[Launcher] Requesting: !play ${clean}\n`);
-  // El bot vigila este archivo en su carpeta (ver src/index.js del bot)
+  playRequests.push(clean);
+});
+
+// El bot vigila este archivo en su carpeta (ver src/index.js del bot) y lo borra
+// al leerlo. Solo cabe una petición: la siguiente espera a que desaparezca.
+const playRequests = [];
+const triggerFile  = () => path.join(botDir, '.play-trigger');
+
+function clearPlayRequests() {
+  playRequests.length = 0;
+  try { fs.rmSync(triggerFile(), { force: true }); } catch {}
+}
+
+setInterval(() => {
+  if (!botProcess || stopping || !playRequests.length || fs.existsSync(triggerFile())) return;
+  const query = playRequests.shift();
   try {
-    fs.writeFileSync(path.join(botDir, '.play-trigger'), clean);
+    fs.writeFileSync(triggerFile(), query);
   } catch (err) {
     log(`[Launcher] ❌ No se pudo enviar la canción: ${err.message}\n`, 'stderr');
   }
-});
+}, 250);
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 // Carpeta por defecto: el bot junto al launcher si está ahí; si no, en la carpeta personal.

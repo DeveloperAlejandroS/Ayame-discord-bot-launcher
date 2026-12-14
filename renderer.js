@@ -215,16 +215,21 @@ rScrollBtn.addEventListener('click', () => {
 });
 
 // ── Resource updates ───────────────────────────────────────────────────────
-window.ayame.onResources(({ ram, uptime, songs, skips, sysRam, sysTot }) => {
-  document.getElementById('stat-ram').textContent    = `${ram} MB`;
-  document.getElementById('stat-sysram').textContent = `${sysRam} / ${sysTot} MB`;
+function showUsage(id, usage, total, emptyText) {
+  document.getElementById(`res-${id}-ram`).textContent = usage ? `${usage.ram} MB` : '—';
+  document.getElementById(`res-${id}-cpu`).textContent = usage ? `CPU ${usage.cpu.toFixed(1)}%` : emptyText;
+  const bar = document.getElementById(`res-${id}-bar`);
+  if (bar) bar.style.width = usage && total.ram ? `${Math.round(usage.ram / total.ram * 100)}%` : '0%';
+}
+
+window.ayame.onResources(({ bot, launcher, uptime, songs, skips }) => {
+  const total = { ram: launcher.ram + (bot?.ram ?? 0), cpu: launcher.cpu + (bot?.cpu ?? 0) };
+  showUsage('total', total, total);
+  showUsage('bot', bot, total, state.running ? 'Measuring…' : 'Offline');
+  showUsage('launcher', launcher, total);
   document.getElementById('stat-uptime').textContent = formatUptime(uptime);
   document.getElementById('stat-songs').textContent  = songs;
   document.getElementById('stat-skips').textContent  = skips;
-  const ramPct    = Math.min(100, Math.round(ram / 512 * 100));
-  const sysPct    = Math.min(100, Math.round(sysRam / sysTot * 100));
-  document.getElementById('ram-bar').style.width    = ramPct + '%';
-  document.getElementById('sysram-bar').style.width = sysPct + '%';
 });
 
 function formatUptime(sec) {
@@ -250,9 +255,9 @@ function parseDJState(line) {
       updateNowPlaying(track);
     }
     if (queueMatch) {
-      const { tracks = [] } = JSON.parse(queueMatch[1]);
+      const { tracks = [], total = tracks.length } = JSON.parse(queueMatch[1]);
       state.djState.queue = tracks;
-      renderQueue(tracks);
+      renderQueue(tracks, total);
     }
     if (idleMatch) {
       state.djState.current = null;
@@ -303,7 +308,8 @@ function updateNowPlaying(track) {
 // getElementById ya no lo encontraría la próxima vez.
 const queueEmpty = document.getElementById('queue-empty');
 
-function renderQueue(tracks) {
+// El bot envía solo las primeras canciones; `total` es la cola completa.
+function renderQueue(tracks, total = tracks.length) {
   const list  = document.getElementById('queue-list');
   const count = document.getElementById('queue-count');
 
@@ -317,7 +323,7 @@ function renderQueue(tracks) {
   }
 
   queueEmpty.style.display = 'none';
-  count.textContent   = `${tracks.length} track${tracks.length !== 1 ? 's' : ''}`;
+  count.textContent   = `${total} track${total !== 1 ? 's' : ''}`;
 
   // Se construye con nodos DOM y textContent: los títulos y URLs vienen de
   // YouTube y nunca deben interpretarse como HTML.

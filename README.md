@@ -18,10 +18,10 @@ En la pestaña de inicio elige la carpeta del bot (por defecto `../bot` o `../Ay
   carpeta del bot y el bot la reproduce en el canal de voz donde esté (o donde haya gente).
 - **Now Playing, cola y estadísticas:** salen de las líneas `[AYAME:TRACK]`, `[AYAME:QUEUE]`,
   `[AYAME:IDLE]` y `[AYAME:SKIP]` que imprime el bot.
-- **Stop:** en Linux envía `SIGTERM` al bot (sale de voz limpiamente) y `SIGKILL` si no cierra en 3 s.
-  En Windows cierra de golpe el bot y sus procesos con `taskkill`, así que Discord puede tardar un
-  poco en sacarlo del canal de voz.
-- **RAM del bot:** se actualiza cada 2 s en Linux y cada 10 s en Windows.
+- **Stop y cierre de la ventana:** el bot sale del canal de voz y se apaga. En Linux se le envía
+  `SIGTERM` y en Windows se escribe `shutdown` en su entrada estándar. Si no cierra en 5 s, se fuerza.
+- **Resource Usage:** RAM y CPU solo de la app, no del sistema. **Bot** incluye npm, yt-dlp y ffmpeg;
+  **Launcher** incluye todos los procesos de Electron. La CPU es el % del total del equipo.
 
 ## Nota sobre `--no-sandbox`
 
