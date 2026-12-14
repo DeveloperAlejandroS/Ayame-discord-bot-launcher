@@ -69,14 +69,17 @@ document.getElementById('start-btn').addEventListener('click', () => {
   window.ayame.start(dir);
 });
 
-document.getElementById('stop-btn').addEventListener('click', () => window.ayame.stop());
+document.getElementById('stop-btn').addEventListener('click', () => {
+  document.getElementById('status-badge').textContent = 'Stopping…';
+  window.ayame.stop();
+});
 
 window.ayame.onStarted(() => {
   state.running = true;
   document.getElementById('status-badge').className = 'online';
   document.getElementById('status-badge').textContent = 'Online';
   document.getElementById('start-btn').style.display = 'none';
-  document.getElementById('stop-btn').style.display  = '';
+  document.getElementById('stop-btn').style.display  = 'block'; // el CSS lo oculta por defecto
   document.getElementById('search-btn').disabled = false;
   document.getElementById('search-status').textContent = 'Bot is running — type a song or URL~';
   appendRuntime('🌸 Ayame is starting~!', 'success');
@@ -100,7 +103,8 @@ window.ayame.onStopped(code => {
   document.getElementById('search-status').textContent = 'Start the bot to use this feature~';
   appendRuntime(`Bot stopped (code ${code})`, 'warn');
   // Clear DJ state
-  updateDJ(null, []);
+  state.djState = { current: null, queue: [] };
+  renderQueue([]);
   document.getElementById('home-np-card').style.display = 'none';
   document.getElementById('np-card').style.display = 'none';
 });
@@ -259,6 +263,16 @@ function parseDJState(line) {
   } catch {}
 }
 
+// Sin miniatura (o si no carga) se oculta, en vez de mostrar el icono de imagen rota.
+function setThumb(id, url) {
+  const img = document.getElementById(id);
+  const src = safeImgUrl(url);
+  img.style.visibility = src ? '' : 'hidden';
+  img.onerror = () => { img.style.visibility = 'hidden'; };
+  if (src) img.src = src;
+  else img.removeAttribute('src');
+}
+
 function updateNowPlaying(track) {
   // Home tab NP card
   const homeCard = document.getElementById('home-np-card');
@@ -275,31 +289,34 @@ function updateNowPlaying(track) {
   npCard.style.display   = '';
 
   // Home
-  document.getElementById('np-thumb').src    = safeImgUrl(track.thumbnail);
+  setThumb('np-thumb', track.thumbnail);
   document.getElementById('np-title').textContent = track.title || '—';
   document.getElementById('np-meta').textContent  = `${track.duration || '—'} • ${track.requester || '—'}`;
 
   // Song list
-  document.getElementById('np-thumb2').src         = safeImgUrl(track.thumbnail);
+  setThumb('np-thumb2', track.thumbnail);
   document.getElementById('np-title2').textContent = track.title || '—';
   document.getElementById('np-meta2').textContent  = `${track.duration || '—'} • req: ${track.requester || '—'}`;
 }
 
+// Se guarda la referencia: al pintar la cola este nodo sale del documento y
+// getElementById ya no lo encontraría la próxima vez.
+const queueEmpty = document.getElementById('queue-empty');
+
 function renderQueue(tracks) {
   const list  = document.getElementById('queue-list');
-  const empty = document.getElementById('queue-empty');
   const count = document.getElementById('queue-count');
 
   list.replaceChildren();
 
   if (!tracks.length) {
-    list.appendChild(empty);
-    empty.style.display = '';
+    list.appendChild(queueEmpty);
+    queueEmpty.style.display = '';
     count.textContent = '';
     return;
   }
 
-  empty.style.display = 'none';
+  queueEmpty.style.display = 'none';
   count.textContent   = `${tracks.length} track${tracks.length !== 1 ? 's' : ''}`;
 
   // Se construye con nodos DOM y textContent: los títulos y URLs vienen de
