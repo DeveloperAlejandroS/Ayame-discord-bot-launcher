@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
 const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const os   = require('os');
@@ -8,6 +8,7 @@ const fs   = require('fs');
 const readline = require('readline');
 const http = require('http');
 const { createMonitor } = require('./resources');
+const envfile = require('./envfile');
 
 let win;
 let botProcess  = null;
@@ -26,7 +27,37 @@ function loadSettings() {
   try { return JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return {}; }
 }
 function saveSettings(data) {
-  try { fs.writeFileSync(settingsPath, JSON.stringify(data, null, 2)); } catch {}
+  const clean = {
+    botDir:    typeof data?.botDir === 'string' ? data.botDir : '',
+    autoStart: !!data?.autoStart,
+    tray:      !!data?.tray,
+  };
+  try { fs.writeFileSync(settingsPath, JSON.stringify(clean, null, 2)); } catch {}
+  applyTray(clean.tray);
+}
+
+// ── Bandeja del sistema ───────────────────────────────────────────────────────
+// Con "Minimizar a la bandeja", cerrar la ventana (Alt+F4) la esconde y el bot
+// sigue sonando; se sale de verdad con "Cerrar launcher" o desde la bandeja.
+let tray = null;
+let appQuitting = false; // salida de verdad (no esconder en la bandeja)
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  win.show();
+  win.focus();
+}
+function applyTray(enabled) {
+  if (!enabled) { tray?.destroy(); tray = null; return; }
+  if (tray || !app.isReady()) return;
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip('Ayame');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Abrir Ayame', click: showWindow },
+    { type: 'separator' },
+    { label: 'Salir (apaga el bot)', click: () => app.quit() },
+  ]));
+  tray.on('click', showWindow);
 }
 
 /** Envía a la ventana solo si sigue viva (evita "Object has been destroyed"). */
@@ -53,13 +84,21 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
 
+  win.on('close', e => {
+    if (tray && !quitting && !appQuitting) { e.preventDefault(); win.hide(); }
+  });
+
   win.loadFile('index.html');
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  applyTray(!!loadSettings().tray);
+});
 app.on('window-all-closed', () => app.quit());
 // Antes de salir se espera a que el bot cierre, para que deje el canal de voz.
 app.on('before-quit', event => {
+  appQuitting = true;
   if (!botProcess) { monitor.stop(); return; }
   event.preventDefault();
   quitting = true;
@@ -295,4 +334,15 @@ ipcMain.handle('get-default-dir', () => {
   return ['bot', 'Ayame_discord_bot'].map(d => path.join(__dirname, '..', d)).find(isBotDir) ?? home;
 });
 ipcMain.handle('load-settings',   () => loadSettings());
+
+// .env del bot (pantalla de Ajustes). El token nunca se envía a la ventana.
+ipcMain.handle('env-read', (_, dir) => {
+  if (!isBotDir(dir)) return { ok: false, error: 'Esa carpeta no es la del bot (falta package.json).' };
+  return { ok: true, ...envfile.readEnv(dir) };
+});
+ipcMain.handle('env-write', (_, dir, patch) => {
+  if (!isBotDir(dir)) return { ok: false, error: 'Esa carpeta no es la del bot (falta package.json).' };
+  try { return { ok: true, ...envfile.writeEnv(dir, patch) }; }
+  catch (err) { return { ok: false, error: err.message, field: err.field ?? null }; }
+});
 ipcMain.on('save-settings', (_, d) => saveSettings(d));

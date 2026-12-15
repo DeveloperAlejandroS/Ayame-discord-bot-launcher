@@ -85,23 +85,8 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
 }
 .sq-btn svg { width: 15px; height: 15px; }
 
-/* Ajustes (carpeta del bot) */
-#settings {
-  position: absolute; z-index: 6; top: 56px; right: 28px; width: 460px;
-  background: var(--ink); color: #F3F4F6; padding: 18px; display: none;
-  flex-direction: column; gap: 10px;
-}
-#settings.open { display: flex; }
-#settings .label { border-color: var(--acc); }
-#settings label { font-size: 11px; color: #9CA3AF; letter-spacing: .12em; }
-#bot-dir-input {
-  height: 38px; padding: 0 12px; background: #24242D; color: #F3F4F6;
-  border: 0; font: 13px var(--mono); user-select: text;
-}
-#settings .row { display: flex; gap: 8px; justify-content: flex-end; }
 .btn-dark  { height: 36px; padding: 0 14px; background: var(--ink); color: #F3F4F6; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
 .btn-light { height: 36px; padding: 0 14px; background: var(--track); color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
-#settings .btn-dark { background: var(--acc); }
 
 /* ── Paneles ───────────────────────────────────────────────────────────── */
 #content { position: relative; flex: 1; min-height: 0; }
@@ -302,6 +287,44 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
 .q-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-by { font-size: 11px; color: var(--muted); max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-dur { font: 11px var(--mono); color: var(--ink2); width: 40px; text-align: right; }
+/* ── Ajustes ───────────────────────────────────────────────────────────── */
+.sq-btn.active { background: var(--ink); color: #F3F4F6; }
+.art-settings { right: 0; bottom: 0; height: 86%; max-height: 640px; opacity: .9; }
+#tab-settings .body { overflow-y: auto; }
+#tab-settings .body > *, .col > * { flex-shrink: 0; }
+.cols { display: flex; gap: 48px; flex-wrap: wrap; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+.field small { font-weight: 400; letter-spacing: 0; color: var(--muted); font-size: 11px; }
+.inp {
+  height: 40px; border: 0; background: var(--card); padding: 0 12px; color: var(--ink);
+  font: 13px var(--mono); user-select: text; width: 100%;
+}
+.inp:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+.inp.bad { outline: 2px solid var(--acc); outline-offset: -2px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.unit { display: flex; align-items: center; background: var(--card); }
+.unit .inp { background: transparent; }
+.unit span { padding-right: 12px; font: 12px 'Segoe UI', sans-serif; color: var(--muted); letter-spacing: 0; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn-acc { height: 40px; padding: 0 18px; background: var(--acc); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+.btn-dark, .btn-light { height: 40px; }
+.opt {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  min-height: 44px; padding: 0 14px; background: var(--card); font-size: 13px; font-weight: 600; text-align: left;
+}
+.opt small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.opt .pill { font-size: 10px; font-weight: 700; letter-spacing: .1em; padding: 4px 10px; background: var(--track); color: var(--ink2); flex-shrink: 0; }
+.opt[aria-pressed="true"] .pill { background: var(--ink); color: #F3F4F6; }
+#set-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
+#set-status.err { color: var(--acc-d); font-weight: 600; }
+#set-status.ok  { color: var(--ok); font-weight: 600; }
+.wizard { background: var(--ink); color: #F3F4F6; padding: 16px 18px; display: none; flex-direction: column; gap: 8px; position: relative; }
+.wizard.show { display: flex; }
+.wizard::before { content: ''; position: absolute; top: 0; left: 0; width: 120px; height: 3px; background: var(--acc); }
+.wizard .tag { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: var(--acc); }
+.wizard ol { padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: #D7D7DC; }
+.wizard b { color: #fff; }
 </style>
 </head>
 <body>
@@ -322,20 +345,10 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
   <span class="counter" title="Canciones en esta sesión">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
     <span id="cnt-songs">0</span> <small>CANCIONES</small></span>
-  <button class="sq-btn" id="settings-btn" aria-label="Ajustes" aria-expanded="false">
+  <button class="sq-btn tab-gear" id="settings-btn" data-tab="settings" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
   </button>
 </header>
-
-<div id="settings" role="dialog" aria-label="Ajustes">
-  <span class="label">AJUSTES</span>
-  <label for="bot-dir-input">CARPETA DEL BOT</label>
-  <input id="bot-dir-input" spellcheck="false"/>
-  <div class="row">
-    <button class="btn-light" id="settings-close">CANCELAR</button>
-    <button class="btn-dark" id="settings-save">GUARDAR</button>
-  </div>
-</div>
 
 <main id="content">
 
@@ -524,6 +537,73 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
         </div>
         <div id="queue-list">
           <div class="empty" id="queue-empty">La cola está vacía.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="hints">
+      <span class="spacer"></span>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+    </footer>
+  </section>
+  <!-- ── Ajustes ────────────────────────────────────────────────────────── -->
+  <section class="panel" id="tab-settings">
+    <div class="wm" style="right: -10px; top: 120px; font-size: 200px" aria-hidden="true">SET<br/>TINGS</div>
+    <img class="art art-settings" src="art/home.jpg" alt=""/>
+
+    <div class="body">
+      <div class="head">
+        <span class="eyebrow">—05 · CONFIGURACIÓN</span>
+        <h1 class="title">AJUSTES</h1>
+        <span class="sub">Edita el .env sin abrir archivos. El token nunca se muestra.</span>
+      </div>
+
+      <div class="cols">
+        <div class="col" style="width: 460px">
+          <span class="label">CONEXIÓN (.env)</span>
+          <label class="field">CARPETA DEL BOT
+            <input class="inp" id="bot-dir-input" spellcheck="false"/>
+          </label>
+          <label class="field">TOKEN DE DISCORD <small id="token-note">—</small>
+            <input class="inp" id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="Déjalo vacío para no cambiarlo"/>
+          </label>
+          <div class="grid2">
+            <label class="field">PREFIJO
+              <input class="inp" id="set-prefix" maxlength="5" spellcheck="false"/>
+            </label>
+            <label class="field">SALIR TRAS INACTIVIDAD
+              <span class="unit"><input class="inp" id="set-idle" type="number" min="1" max="120"/><span>min</span></span>
+            </label>
+            <label class="field">AVISOS DE JUEGOS CADA
+              <span class="unit"><input class="inp" id="set-alerts" type="number" min="1" max="48"/><span>h</span></span>
+            </label>
+            <label class="field">GUARDAR LOGS
+              <span class="unit"><input class="inp" id="set-logs" type="number" min="1" max="365"/><span>días</span></span>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn-acc" id="set-save">GUARDAR</button>
+            <button class="btn-light" id="set-discard">DESCARTAR</button>
+          </div>
+          <p id="set-status"></p>
+        </div>
+
+        <div class="col" style="width: 380px">
+          <div class="wizard" id="wizard">
+            <span class="tag">PRIMERA VEZ</span>
+            <ol>
+              <li>Entra en <b>discord.com/developers/applications</b> y abre (o crea) tu aplicación.</li>
+              <li>En <b>Bot</b>, pulsa <b>Reset Token</b>, cópialo y pégalo en <b>Token de Discord</b>.</li>
+              <li>En esa misma página activa <b>Message Content Intent</b>.</li>
+              <li>Pulsa <b>Guardar</b> y luego ESTADO en Inicio para encenderla.</li>
+            </ol>
+          </div>
+
+          <span class="label">OPCIONES</span>
+          <button class="opt" id="opt-slash" aria-pressed="true"><span>Comandos con /<small>/play, /skip… en cada servidor</small></span><span class="pill">SÍ</span></button>
+          <button class="opt" id="opt-ytdlp" aria-pressed="true"><span>Actualizar yt-dlp solo<small>Al arrancar y cada 24 h</small></span><span class="pill">SÍ</span></button>
+          <button class="opt" id="opt-autostart" aria-pressed="false"><span>Iniciar bot al abrir<small>Se enciende al abrir el launcher</small></span><span class="pill">NO</span></button>
+          <button class="opt" id="opt-tray" aria-pressed="false"><span>Minimizar a la bandeja<small>Alt+F4 la esconde y la música sigue</small></span><span class="pill">NO</span></button>
         </div>
       </div>
     </div>

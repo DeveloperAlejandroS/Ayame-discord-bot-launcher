@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('ayame', {
   getDefaultDir:  () => ipcRenderer.invoke('get-default-dir'),
   loadSettings:   () => ipcRenderer.invoke('load-settings'),
   saveSettings:   (d) => ipcRenderer.send('save-settings', d),
+  readEnv:        (dir) => ipcRenderer.invoke('env-read', dir),
+  writeEnv:       (dir, patch) => ipcRenderer.invoke('env-write', dir, patch),
   onLog:          (cb) => ipcRenderer.on('bot-log',         (_, d) => cb(d)),
   onStarted:      (cb) => ipcRenderer.on('bot-started',     ()    => cb()),
   onStopped:      (cb) => ipcRenderer.on('bot-stopped',     (_, c) => cb(c)),

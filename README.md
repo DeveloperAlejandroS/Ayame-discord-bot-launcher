@@ -11,7 +11,7 @@ App de escritorio (Electron, Linux y Windows) para arrancar y parar el bot
 
 En Windows, haz doble clic en `launch.cmd` (hace lo mismo).
 
-La carpeta del bot se elige en el engranaje de arriba a la derecha (por defecto `../bot` o
+La carpeta del bot se elige en **Ajustes** (el engranaje de arriba a la derecha) (por defecto `../bot` o
 `../Ayame_discord_bot` si existen, y si no `~/Ayame_discord_bot`). Para encender o apagar el bot,
 pulsa las barras de **ESTADO** en Inicio.
 
@@ -22,6 +22,12 @@ pulsa las barras de **ESTADO** en Inicio.
   Pausa, saltar, detener y autoplay van por la API local del bot (`.ayame-api.json`, solo 127.0.0.1).
 - **Sonando, cola y servidores:** salen de la API local del bot y, si no está, de las líneas
   `[AYAME:TRACK]`, `[AYAME:QUEUE]`, `[AYAME:IDLE]` y `[AYAME:SKIP]` que imprime el bot.
+- **Ajustes:** edita el `.env` del bot sin abrir archivos (token, prefijo, minutos antes de salir
+  del canal, cada cuántas horas mira juegos gratis, días de logs, comandos con / y actualizar yt-dlp).
+  El token nunca se muestra: solo se puede poner uno nuevo. Si falta, sale una guía de primera vez.
+  Si el bot está encendido, al guardar se reinicia para aplicarlo. También: **iniciar el bot al
+  abrir** y **minimizar a la bandeja** (Alt+F4 esconde la ventana y la música sigue; se sale con
+  "Cerrar launcher" o desde el icono de la bandeja).
 - **Detener y cierre de la ventana:** el bot sale del canal de voz y se apaga. En Linux se le envía
   `SIGTERM` y en Windows se escribe `shutdown` en su entrada estándar. Si no cierra en 5 s, se fuerza.
 - **RAM y CPU:** solo de la app, no del sistema. El bot incluye npm, yt-dlp y ffmpeg; el launcher

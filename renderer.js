@@ -24,31 +24,128 @@ const state = {
 };
 
 // ── Ajustes ────────────────────────────────────────────────────────────────
+// Del launcher (~/.ayame-launcher.json): carpeta, iniciar al abrir, bandeja.
+// Del bot (.env): token, prefijo, tiempos, comandos con / y yt-dlp. El token
+// no llega nunca a esta ventana: solo se sabe si hay uno guardado.
+const settings = { botDir: '', autoStart: false, tray: false };
+let env = null;       // última lectura del .env: { hasToken, values } o null
+let setDirty = false;
+
+const OPTS = { 'opt-slash': 'SLASH_COMMANDS', 'opt-ytdlp': 'YTDLP_AUTO_UPDATE', 'opt-autostart': 'autoStart', 'opt-tray': 'tray' };
+const botDir = () => $('bot-dir-input').value.trim();
+
+function setOpt(id, on) {
+  const b = $(id);
+  b.setAttribute('aria-pressed', String(!!on));
+  b.querySelector('.pill').textContent = on ? 'SÍ' : 'NO';
+}
+const optOn = id => $(id).getAttribute('aria-pressed') === 'true';
+
+function setStatus(text, kind = '') {
+  $('set-status').textContent = text;
+  $('set-status').className = kind;
+}
+
+function markDirty() {
+  setDirty = true;
+  setStatus('Cambios sin guardar.');
+}
+
+async function loadEnv() {
+  const res = await window.ayame.readEnv(botDir());
+  env = res.ok ? res : null;
+  const v = env?.values ?? {};
+  $('set-prefix').value = v.PREFIX ?? '';
+  $('set-idle').value   = v.IDLE_TIMEOUT_MIN ?? '';
+  $('set-alerts').value = v.ALERTS_EVERY_HOURS ?? '';
+  $('set-logs').value   = v.LOG_KEEP_DAYS ?? '';
+  setOpt('opt-slash', v.SLASH_COMMANDS ?? true);
+  setOpt('opt-ytdlp', v.YTDLP_AUTO_UPDATE ?? true);
+  $('set-token').value = '';
+  ['set-prefix', 'set-idle', 'set-alerts', 'set-logs', 'set-token'].forEach(id => { $(id).disabled = !env; });
+  $('token-note').textContent = !env ? '' : env.hasToken ? '· hay uno guardado' : '· falta: pégalo aquí';
+  $('set-token').placeholder = env && !env.hasToken ? 'Pega aquí el token del bot' : 'Déjalo vacío para no cambiarlo';
+  $('wizard').classList.toggle('show', !!env && !env.hasToken);
+  if (!res.ok) setStatus(res.error, 'err');
+}
+
 async function initSettings() {
   const s = await window.ayame.loadSettings();
-  $('bot-dir-input').value = s.botDir || await window.ayame.getDefaultDir();
+  settings.botDir    = s.botDir || await window.ayame.getDefaultDir();
+  settings.autoStart = !!s.autoStart;
+  settings.tray      = !!s.tray;
+  $('bot-dir-input').value = settings.botDir;
+  setOpt('opt-autostart', settings.autoStart);
+  setOpt('opt-tray', settings.tray);
+  await loadEnv();
+  setDirty = false;
+  setStatus('');
 }
 
-function saveSettings() {
-  window.ayame.saveSettings({ botDir: $('bot-dir-input').value.trim() });
+function saveLauncherSettings() {
+  settings.botDir    = botDir();
+  settings.autoStart = optOn('opt-autostart');
+  settings.tray      = optOn('opt-tray');
+  window.ayame.saveSettings({ ...settings });
 }
 
-function toggleSettings(open) {
-  $('settings').classList.toggle('open', open);
-  $('settings-btn').setAttribute('aria-expanded', String(open));
-  if (open) $('bot-dir-input').focus();
+async function saveAll() {
+  document.querySelectorAll('#tab-settings .inp').forEach(i => i.classList.remove('bad'));
+  saveLauncherSettings();
+  if (!env) { await loadEnv(); if (!env) return; }
+
+  const patch = {
+    PREFIX:             $('set-prefix').value,
+    IDLE_TIMEOUT_MIN:   Number($('set-idle').value),
+    ALERTS_EVERY_HOURS: Number($('set-alerts').value),
+    LOG_KEEP_DAYS:      Number($('set-logs').value),
+    SLASH_COMMANDS:     optOn('opt-slash'),
+    YTDLP_AUTO_UPDATE:  optOn('opt-ytdlp'),
+    DISCORD_TOKEN:      $('set-token').value,
+  };
+  const before = env.values;
+  const tokenChanged = !!patch.DISCORD_TOKEN.trim();
+  const envChanged = tokenChanged || Object.keys(before).some(k => String(before[k]) !== String(patch[k]));
+  if (!envChanged) { setDirty = false; setStatus('Guardado.', 'ok'); return; }
+
+  const res = await window.ayame.writeEnv(botDir(), patch);
+  if (!res.ok) {
+    setStatus(res.error, 'err');
+    const field = { PREFIX: 'set-prefix', IDLE_TIMEOUT_MIN: 'set-idle', ALERTS_EVERY_HOURS: 'set-alerts', LOG_KEEP_DAYS: 'set-logs', DISCORD_TOKEN: 'set-token' }[res.field];
+    if (field) { $(field).classList.add('bad'); $(field).focus(); }
+    return;
+  }
+  env = res;
+  $('set-token').value = '';
+  $('token-note').textContent = env.hasToken ? '· hay uno guardado' : '· falta: pégalo aquí';
+  $('wizard').classList.toggle('show', !env.hasToken);
+  setDirty = false;
+  if (state.running) {
+    setStatus('Guardado. Reiniciando el bot para aplicarlo…', 'ok');
+    state.restarting = true;
+    stopBot();
+  } else {
+    setStatus('Guardado. Se aplica la próxima vez que enciendas el bot.', 'ok');
+  }
 }
-$('settings-btn').addEventListener('click', () => toggleSettings(!$('settings').classList.contains('open')));
-$('settings-close').addEventListener('click', async () => { await initSettings(); toggleSettings(false); });
-$('settings-save').addEventListener('click', () => { saveSettings(); toggleSettings(false); });
+
+function paintSaveBtn() {
+  $('set-save').textContent = state.running ? 'GUARDAR Y REINICIAR' : 'GUARDAR';
+}
+
+Object.keys(OPTS).forEach(id => $(id).addEventListener('click', () => { setOpt(id, !optOn(id)); markDirty(); }));
+['set-prefix', 'set-idle', 'set-alerts', 'set-logs', 'set-token'].forEach(id => $(id).addEventListener('input', markDirty));
+$('bot-dir-input').addEventListener('change', async () => { markDirty(); await loadEnv(); });
+$('set-save').addEventListener('click', saveAll);
+$('set-discard').addEventListener('click', async () => { await initSettings(); setStatus('Cambios descartados.'); });
 
 // ── Pestañas ───────────────────────────────────────────────────────────────
 function showTab(name) {
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab, .tab-gear').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'runtime' && state.autoScroll) $('runtime-console').scrollTop = $('runtime-console').scrollHeight;
 }
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.tab, .tab-gear').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.go)));
 
 // ── Ventana ────────────────────────────────────────────────────────────────
@@ -120,12 +217,20 @@ function paintPower() {
   $('search-status').textContent = state.running ? 'Escribe una canción o pega un enlace.' : 'Inicia el bot para pedir canciones.';
   paintSongsSub();
   paintControls();
+  paintSaveBtn();
 }
 
-function startBot() {
-  const dir = $('bot-dir-input').value.trim();
+async function startBot() {
+  const dir = botDir();
   if (!dir || state.running || state.busy) return;
-  saveSettings();
+  // Sin token el bot no puede entrar a Discord: a Ajustes, con la guía de primera vez.
+  const res = await window.ayame.readEnv(dir);
+  if (!res.ok || !res.hasToken) {
+    await loadEnv();
+    showTab('settings');
+    if (res.ok) setStatus('Falta el token de Discord: pégalo y pulsa Guardar.', 'err');
+    return;
+  }
   state.busy = true;
   paintPower();
   window.ayame.start(dir);
@@ -148,7 +253,7 @@ window.ayame.onStarted(() => {
   state.running = true;
   state.busy    = false;
   state.songs   = 0;
-  $('con-sub').textContent = `NPM START · ${$('bot-dir-input').value.trim()}`;
+  $('con-sub').textContent = `NPM START · ${botDir()}`;
   appendRuntime('🌸 Ayame se está despertando…', 'ok');
   paintPower();
   paintHomeStats();
@@ -505,4 +610,4 @@ paintHomeStats();
 paintConsoleStats();
 paintLogCounts();
 updateNowPlaying(null);
-initSettings();
+initSettings().then(() => { if (settings.autoStart) startBot(); });
