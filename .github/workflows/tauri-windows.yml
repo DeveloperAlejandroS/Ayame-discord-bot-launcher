@@ -46,6 +46,36 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+  # En main, cada versión nueva (version de tauri.conf.json) se publica como
+  # release v<versión> con el instalador. El launcher la busca al abrirse.
+  release:
+    name: Publicar versión
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ayame-launcher-windows
+          path: dist
+
+      - name: Crear la release si la versión es nueva
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "La release $TAG ya existe: nada que publicar."
+            exit 0
+          fi
+          NOTES=$(git log -n 15 --format='- %s' HEAD)
+          gh release create "$TAG" dist/*-setup.exe --target "$GITHUB_SHA" --title "Ayame Launcher $TAG" --notes "$NOTES"
+
   linux:
     name: Pruebas en Linux
     runs-on: ubuntu-latest

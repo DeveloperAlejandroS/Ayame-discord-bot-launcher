@@ -10,9 +10,11 @@ mod envfile;
 mod external;
 mod resources;
 mod settings;
+mod updater;
 
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -237,6 +239,126 @@ fn with_ok(v: Value) -> Value {
     Value::Object(out)
 }
 
+// ── Actualizaciones ──────────────────────────────────────────────────────────
+
+static UPDATING: AtomicBool = AtomicBool::new(false);
+
+/// Solo una actualización a la vez (doble clic, launcher y bot a la vez).
+struct UpdateGuard;
+impl UpdateGuard {
+    fn take() -> Option<Self> {
+        (!UPDATING.swap(true, Ordering::SeqCst)).then_some(UpdateGuard)
+    }
+}
+impl Drop for UpdateGuard {
+    fn drop(&mut self) {
+        UPDATING.store(false, Ordering::SeqCst);
+    }
+}
+
+fn busy_update() -> Value {
+    json!({ "ok": false, "code": "busy", "error": "Ya se está actualizando." })
+}
+
+/// ¿Hay launcher nuevo en GitHub?
+#[tauri::command]
+async fn launcher_update_check(app: AppHandle) -> Result<Value, ()> {
+    let current = app.package_info().version.to_string();
+    Ok(tauri::async_runtime::spawn_blocking(move || updater::launcher_check(&current)).await.unwrap_or_else(|_| busy_update()))
+}
+
+/// Baja el instalador nuevo, cierra el launcher (parando bien el bot) y el
+/// instalador lo vuelve a abrir ya actualizado.
+#[tauri::command]
+async fn launcher_update_install(app: AppHandle, state: State<'_, AppState>) -> Result<Value, ()> {
+    let Some(guard) = UpdateGuard::take() else { return Ok(busy_update()) };
+    let current = app.package_info().version.to_string();
+    let bot = state.bot.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        let (setup, version) = match updater::download_setup(&current) {
+            Ok(x) => x,
+            Err(e) => return e,
+        };
+        if let Err(e) = updater::run_setup_after_exit(&setup) {
+            return json!({ "ok": false, "code": "failed", "error": format!("No se pudo abrir el instalador: {e}") });
+        }
+        bot.log_line(format!("[Launcher] ⬆ Actualizando el launcher a la v{version}. Se vuelve a abrir solo en unos segundos.\n"));
+        // Dejar que la ventana pinte el aviso antes de cerrarse.
+        std::thread::sleep(Duration::from_millis(1200));
+        bot.quit();
+        json!({ "ok": true, "version": version })
+    })
+    .await
+    .unwrap_or_else(|_| busy_update()))
+}
+
+/// La carpeta del bot: la del bot encendido o la de Ajustes.
+fn update_dir(bot: &bot::BotManager, dir: Option<&Value>) -> Option<std::path::PathBuf> {
+    bot.running_dir().or_else(|| settings::bot_dir_arg(dir))
+}
+
+/// ¿Hay commits nuevos del bot en su rama?
+#[tauri::command]
+async fn bot_update_check(state: State<'_, AppState>, dir: Option<Value>) -> Result<Value, ()> {
+    let bot = state.bot.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || match update_dir(&bot, dir.as_ref()) {
+        Some(d) => updater::bot_check(&d),
+        None => json!({ "ok": false, "code": "nodir", "error": "Elige la carpeta del bot en Ajustes." }),
+    })
+    .await
+    .unwrap_or_else(|_| busy_update()))
+}
+
+/// Para el bot, baja la versión nueva (git pull + npm ci) y lo vuelve a encender.
+/// Con música sonando no se hace: cortaría la canción.
+#[tauri::command]
+async fn bot_update_apply(state: State<'_, AppState>, dir: Option<Value>) -> Result<Value, ()> {
+    let Some(guard) = UpdateGuard::take() else { return Ok(busy_update()) };
+    let bot = state.bot.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        let Some(d) = update_dir(&bot, dir.as_ref()) else {
+            return json!({ "ok": false, "code": "nodir", "error": "Elige la carpeta del bot en Ajustes." });
+        };
+        let was_running = bot.is_running();
+        if was_running {
+            match bot.music_playing() {
+                Some(false) => {}
+                Some(true) => {
+                    return json!({ "ok": false, "code": "playing", "error": "Está sonando música. Actualiza cuando acabe (o para la música)." })
+                }
+                None => return json!({ "ok": false, "code": "busy", "error": "El bot aún está arrancando. Prueba en unos segundos." }),
+            }
+        }
+        if was_running {
+            bot.log_line("[Launcher] Apagando el bot para actualizarlo...\n".into());
+            if !bot.stop_and_wait(Duration::from_secs(20)) {
+                return json!({ "ok": false, "code": "failed", "error": "El bot no se apagó. Prueba otra vez." });
+            }
+        }
+        let log = |t: String| bot.log_line(t);
+        let res = updater::bot_pull(&d, &log);
+        let out = match &res {
+            Ok(()) => {
+                bot.log_line("[Launcher] ✅ Bot actualizado.\n".into());
+                json!({ "ok": true })
+            }
+            Err(e) => {
+                bot.log_line(format!("[Launcher] ❌ No se pudo actualizar el bot: {e}\n"));
+                json!({ "ok": false, "code": "failed", "error": e })
+            }
+        };
+        // Se vuelve a encender aunque falle: el código viejo sigue ahí.
+        if was_running {
+            bot.start(Some(&json!(d.to_string_lossy())));
+        }
+        out
+    })
+    .await
+    .unwrap_or_else(|_| busy_update()))
+}
+
 /// Errores de la ventana en la salida estándar (para depurar sin DevTools).
 #[tauri::command]
 fn ui_log(level: String, message: String) {
@@ -294,6 +416,10 @@ fn main() {
             env_read,
             env_write,
             art::art_image,
+            launcher_update_check,
+            launcher_update_install,
+            bot_update_check,
+            bot_update_apply,
             ui_log,
         ])
         .run(tauri::generate_context!())

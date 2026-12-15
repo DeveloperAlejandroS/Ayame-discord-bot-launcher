@@ -1010,6 +1010,7 @@ $('al-check').addEventListener('click', async () => {
 const HEALTH_ROWS = [
   ['bot', 'BOT'], ['discord', 'DISCORD'], ['token', 'TOKEN'], ['node', 'NODE.JS'],
   ['ytdlp', 'YT-DLP'], ['youtube', 'YOUTUBE'], ['ffmpeg', 'FFMPEG'], ['launcher', 'LAUNCHER · RAM / CPU'], ['botram', 'RAM DEL BOT'],
+  ['updlauncher', 'VERSIÓN DEL LAUNCHER'], ['updbot', 'VERSIÓN DEL BOT'],
 ];
 const CHIP_TEXT = { ok: 'OK', warn: 'AVISO', err: 'ERROR', off: '—' };
 
@@ -1023,6 +1024,12 @@ HEALTH_ROWS.forEach(([key, name]) => {
     const b = el('button', 'btn-dark', 'ACTUALIZAR YT-DLP');
     b.id = 'ytdlp-btn';
     b.disabled = true;
+    row.append(b);
+  }
+  if (key === 'updlauncher' || key === 'updbot') {
+    const b = el('button', 'btn-dark', 'ACTUALIZAR');
+    b.id = `${key}-btn`;
+    b.hidden = true;
     row.append(b);
   }
   $('hl-grid').append(row);
@@ -1122,6 +1129,8 @@ function paintHealth() {
   if (!state.running || state.botRam == null) setHealth('botram', 'off', state.running ? 'Midiendo…' : later);
   else setHealth('botram', state.botRam > 1024 ? 'warn' : 'ok', `${state.botRam} MB (con npm, yt-dlp y ffmpeg)`);
 
+  paintUpdates();
+
   const rows = [...$('hl-grid').children];
   const n = cls => rows.filter(r => r.classList.contains(cls)).length;
   const [ok, warn, err] = [n('ok'), n('warn'), n('err')];
@@ -1188,6 +1197,92 @@ function toast(text) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 setTimeout(() => $('splash')?.remove(), 1600);
+
+// ── Actualizaciones: launcher (GitHub Releases) y bot (git) ────────────────
+// Solo la versión Tauri las tiene; en Electron las filas dicen que no.
+const upd = { launcher: null, bot: null, busy: null, warned: new Set() };
+const CAN_UPDATE = typeof window.ayame.launcherUpdateCheck === 'function';
+
+function paintUpdates() {
+  const lb = $('updlauncher-btn'), bb = $('updbot-btn');
+  if (!CAN_UPDATE) {
+    setHealth('updlauncher', 'off', 'Solo en el launcher nuevo');
+    setHealth('updbot', 'off', 'Solo en el launcher nuevo');
+    return;
+  }
+  const L = upd.launcher;
+  lb.hidden = true;
+  if (upd.busy === 'launcher') setHealth('updlauncher', 'warn', 'DESCARGANDO… se cierra y vuelve a abrir solo');
+  else if (!L) setHealth('updlauncher', 'off', 'Mirando GitHub…');
+  else if (!L.ok) setHealth('updlauncher', 'off', L.error || 'No se pudo mirar');
+  else if (L.available) {
+    setHealth('updlauncher', 'warn', `v${L.current} → v${L.latest} DISPONIBLE`);
+    lb.hidden = false;
+  } else setHealth('updlauncher', 'ok', `v${L.current} · AL DÍA`);
+  lb.disabled = !!upd.busy;
+
+  const B = upd.bot;
+  bb.hidden = true;
+  const ver = v => (v ? `v${v}` : '');
+  if (upd.busy === 'bot') setHealth('updbot', 'warn', 'ACTUALIZANDO… (mira Consola)');
+  else if (!B) setHealth('updbot', 'off', 'Mirando GitHub…');
+  else if (!B.ok) setHealth('updbot', 'off', B.error || 'No se pudo mirar');
+  else if (B.behind > 0) {
+    const what = B.latest && B.latest !== B.current ? `${ver(B.current)} → ${ver(B.latest)}` : `${B.behind} cambio${B.behind === 1 ? '' : 's'} nuevo${B.behind === 1 ? '' : 's'}`;
+    if (B.dirty || B.ahead > 0) setHealth('updbot', 'warn', `${what} · la carpeta tiene cambios propios: actualízala a mano`);
+    else {
+      setHealth('updbot', 'warn', `${what} DISPONIBLE · rama ${B.branch}`);
+      bb.hidden = false;
+    }
+    const row = $('hl-grid').querySelector('[data-k="updbot"] .hl-val');
+    if (Array.isArray(B.changes) && B.changes.length) row.title = 'Novedades:\n• ' + B.changes.join('\n• ');
+  } else setHealth('updbot', 'ok', `${ver(B.current)} · AL DÍA · rama ${B.branch}`);
+  bb.disabled = !!upd.busy;
+}
+
+function warnUpdate(key, text) {
+  if (upd.warned.has(key)) return;
+  upd.warned.add(key);
+  toast(text);
+}
+
+async function checkUpdates() {
+  if (!CAN_UPDATE || upd.busy) return;
+  const [L, B] = await Promise.all([window.ayame.launcherUpdateCheck(), window.ayame.botUpdateCheck(botDir())]);
+  upd.launcher = L;
+  upd.bot = B;
+  paintHealth();
+  if (L?.ok && L.available) warnUpdate(`l${L.latest}`, `LAUNCHER v${L.latest} DISPONIBLE · MIRA SALUD`);
+  else if (B?.ok && B.behind > 0 && !B.dirty && !B.ahead) warnUpdate(`b${B.latest}${B.behind}`, 'BOT NUEVO DISPONIBLE · MIRA SALUD');
+}
+
+if (CAN_UPDATE) {
+  $('updlauncher-btn').addEventListener('click', async () => {
+    if (upd.busy) return;
+    upd.busy = 'launcher';
+    paintHealth();
+    toast('BAJANDO EL LAUNCHER NUEVO…');
+    const res = await window.ayame.launcherUpdateInstall();
+    if (!res?.ok) {
+      upd.busy = null;
+      toast(res?.error || 'NO SE PUDO ACTUALIZAR');
+      checkUpdates();
+    }
+    // Si fue bien, el launcher se cierra solo y el instalador lo vuelve a abrir.
+  });
+  $('updbot-btn').addEventListener('click', async () => {
+    if (upd.busy) return;
+    upd.busy = 'bot';
+    paintHealth();
+    const res = await window.ayame.botUpdateApply(botDir());
+    upd.busy = null;
+    toast(res?.ok ? 'BOT ACTUALIZADO' : (res?.error || 'NO SE PUDO ACTUALIZAR'));
+    checkUpdates();
+  });
+  // Al abrir (después del arranque) y cada 3 horas.
+  setTimeout(checkUpdates, 8000);
+  setInterval(checkUpdates, 3 * 3600_000);
+}
 
 // ── Init ───────────────────────────────────────────────────────────────────
 paintPower();

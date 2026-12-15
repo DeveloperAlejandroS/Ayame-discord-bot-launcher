@@ -72,6 +72,11 @@
     saveSettings:  d => send('save_settings', { data: d }),
     readEnv:       dir => invoke('env_read', { dir }),
     writeEnv:      (dir, patch) => invoke('env_write', { dir, patch }),
+    // Actualizaciones (solo en la versión Tauri).
+    launcherUpdateCheck:   () => api('launcher_update_check'),
+    launcherUpdateInstall: () => api('launcher_update_install'),
+    botUpdateCheck:        dir => api('bot_update_check', { dir }),
+    botUpdateApply:        dir => api('bot_update_apply', { dir }),
     onLog:         on('bot-log', same),
     onStarted:     cb => on('bot-started', same)(() => cb()),
     onStopped:     on('bot-stopped', same),

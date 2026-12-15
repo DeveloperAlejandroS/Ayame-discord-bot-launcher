@@ -302,6 +302,36 @@ impl BotManager {
         self.stop();
     }
 
+    /// Carpeta del bot encendido (None si está apagado).
+    pub fn running_dir(&self) -> Option<PathBuf> {
+        let i = self.lock();
+        i.pid.and(i.dir.clone())
+    }
+
+    /// ¿Suena algo en algún servidor? None si no se puede saber.
+    pub fn music_playing(&self) -> Option<bool> {
+        let res = self.api_call("GET", "/status", None, api::TIMEOUT);
+        let queues = res.get("data")?.get("queues")?.as_array()?;
+        Some(queues.iter().any(|q| q.get("current").is_some_and(|c| !c.is_null())))
+    }
+
+    /// Para el bot y espera a que cierre (hasta `wait`). true si quedó apagado.
+    pub fn stop_and_wait(&self, wait: Duration) -> bool {
+        self.stop();
+        let until = Instant::now() + wait;
+        while Instant::now() < until {
+            if !self.is_running() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        !self.is_running()
+    }
+
+    pub fn log_line(&self, text: String) {
+        self.log(text, "stdout");
+    }
+
     pub fn is_quitting(&self) -> bool {
         self.lock().quitting
     }
