@@ -1182,4 +1182,57 @@ paintHomeStats();
 paintConsoleStats();
 paintLogCounts();
 updateNowPlaying(null);
-initSettings().then(() => { if (settings.autoStart) startBot(); });
+// ── Bienvenida: solo la primera vez ────────────────────────────────────────
+const WELCOMED = 'ayame.welcomed.v1';
+function welcomeStep(n) {
+  document.querySelectorAll('#welcome .w-step').forEach(st => st.classList.toggle('active', Number(st.dataset.step) === n));
+  document.querySelectorAll('#welcome .w-dots span').forEach((d, i) => d.classList.toggle('on', i <= n));
+}
+async function welcomeCheck() {
+  const res = await window.ayame.readEnv($('w-dir').value.trim());
+  const txt = $('w-check-text');
+  if (!res?.ok) {
+    txt.textContent = `✗ ${res?.error || 'No encuentro el bot ahí.'}`;
+    txt.className = 'w-check err';
+    $('w-token-box').hidden = true;
+    return false;
+  }
+  txt.textContent = res.hasToken ? '✓ Bot encontrado, con token guardado.' : '✓ Bot encontrado. Solo falta el token.';
+  txt.className = 'w-check ok';
+  $('w-token-box').hidden = !!res.hasToken;
+  return true;
+}
+function showWelcome() {
+  $('w-dir').value = settings.botDir;
+  setOpt('w-autostart', true);
+  setOpt('w-login', settings.openAtLogin);
+  $('welcome').classList.add('show');
+  welcomeStep(0);
+}
+['w-autostart', 'w-login'].forEach(id => $(id).addEventListener('click', () => setOpt(id, !optOn(id))));
+$('w-start').addEventListener('click', () => { welcomeStep(1); welcomeCheck(); });
+$('w-check').addEventListener('click', welcomeCheck);
+$('w-back1').addEventListener('click', () => welcomeStep(0));
+$('w-back2').addEventListener('click', () => welcomeStep(1));
+$('w-next1').addEventListener('click', async () => { if (await welcomeCheck()) welcomeStep(2); });
+$('w-done').addEventListener('click', async () => {
+  // Se reutiliza Ajustes: mismos campos, mismas comprobaciones y mismo guardado.
+  $('bot-dir-input').value = $('w-dir').value.trim();
+  await loadEnv();
+  setOpt('opt-autostart', optOn('w-autostart'));
+  setOpt('opt-login', optOn('w-login'));
+  $('set-token').value = $('w-token').value;
+  $('w-token').value = '';
+  await saveAll();
+  if ($('set-status').className === 'err') { welcomeStep(1); $('w-check-text').textContent = `✗ ${$('set-status').textContent}`; $('w-check-text').className = 'w-check err'; return; }
+  localStorage.setItem(WELCOMED, '1');
+  $('welcome').classList.add('out');
+  setTimeout(() => $('welcome').classList.remove('show', 'out'), 400);
+  toast('¡TODO LISTO!');
+  if (settings.autoStart && !state.running) startBot();
+});
+
+initSettings().then(() => {
+  if (!localStorage.getItem(WELCOMED)) { showWelcome(); return; }
+  if (settings.autoStart) startBot();
+});

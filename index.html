@@ -437,6 +437,35 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
 .wizard ol { padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: #D7D7DC; }
 .wizard b { color: #fff; }
 
+
+/* ── Bienvenida (primera vez que se abre) ─────────────────────────────── */
+#welcome {
+  position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow: hidden;
+  display: none; animation: panel-in .4s ease both;
+}
+#welcome.show { display: block; }
+#welcome.out { animation: splash-out .35s ease forwards; }
+#welcome .art { right: 0; bottom: 0; height: 96%; max-height: 780px; animation: art-in .7s cubic-bezier(.2,.8,.2,1) both; }
+#welcome .w-wm { position: absolute; right: -10px; top: 40px; font: 700 220px/.82 var(--display); font-stretch: 75%; color: var(--wm); letter-spacing: -6px; pointer-events: none; }
+#welcome .w-body { position: relative; z-index: 1; max-width: 560px; padding: 90px 64px; display: flex; flex-direction: column; gap: 18px; }
+#welcome .w-step { display: none; flex-direction: column; gap: 16px; }
+#welcome .w-step.active { display: flex; animation: panel-in .35s cubic-bezier(.2,.8,.2,1) both; }
+#welcome .w-kicker { font-size: 11px; font-weight: 700; letter-spacing: .2em; color: var(--acc); }
+#welcome h1 { font: 700 76px/.9 var(--display); font-stretch: 75%; margin: 0; letter-spacing: -2px; }
+#welcome h2 { font: 700 40px/1 var(--display); font-stretch: 75%; margin: 0; }
+#welcome p { font-size: 14px; line-height: 1.6; color: var(--ink2); margin: 0; }
+#welcome .w-dots { display: flex; gap: 6px; }
+#welcome .w-dots span { width: 26px; height: 5px; background: var(--track); transition: background .3s; }
+#welcome .w-dots span.on { background: var(--acc); }
+#welcome .w-row { display: flex; gap: 8px; align-items: center; }
+#welcome .w-row .inp { flex: 1; }
+#welcome .w-check { font-size: 12px; font-weight: 700; letter-spacing: .08em; min-height: 16px; }
+#welcome .w-check.ok { color: #2F7D4F; } #welcome .w-check.err { color: var(--acc); }
+#welcome .w-actions { display: flex; gap: 8px; margin-top: 8px; }
+#welcome .btn-go { height: 44px; padding: 0 26px; background: var(--acc); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+#welcome .btn-go:hover { background: var(--acc-d); }
+#welcome .w-token[hidden] { display: none; }
+
 /* ── Animaciones ───────────────────────────────────────────────────────── */
 @keyframes panel-in { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: none; } }
 @keyframes art-in   { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
@@ -502,6 +531,41 @@ button:not(:disabled):active { transform: translateY(1px) scale(.97); }
 <body>
 <div id="splash" aria-hidden="true"><div class="s-name">AYA<span>ME</span></div><div class="s-bar"></div><div class="s-jp">余だよ！</div></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="welcome" aria-label="Bienvenida">
+  <div class="w-wm" aria-hidden="true">鬼</div>
+  <img class="art" src="art/home.jpg" alt=""/>
+  <div class="w-body">
+    <div class="w-dots" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
+
+    <section class="w-step active" data-step="0">
+      <span class="w-kicker">余だよ！ · BIENVENIDO</span>
+      <h1>KONNAKIRI,<br/>NINGEN-SAMA.</h1>
+      <p>Soy Ayame, la oni que pone música en tus canales de voz y te avisa de juegos gratis. Vamos a dejarlo todo listo en un momento.</p>
+      <div class="w-actions"><button class="btn-go" id="w-start">EMPEZAR</button></div>
+    </section>
+
+    <section class="w-step" data-step="1">
+      <span class="w-kicker">PASO 1 · EL BOT</span>
+      <h2>¿DÓNDE VIVE EL BOT?</h2>
+      <p>La carpeta donde está el bot de Ayame (la que tiene <b>package.json</b> y <b>.env</b>).</p>
+      <div class="w-row"><input class="inp" id="w-dir" spellcheck="false"/><button class="btn-dark" id="w-check">COMPROBAR</button></div>
+      <div class="w-check" id="w-check-text"></div>
+      <div class="w-token" id="w-token-box" hidden>
+        <p>Falta el <b>token de Discord</b>: cópialo en discord.com/developers → tu aplicación → <b>Bot</b> → <b>Reset Token</b>.</p>
+        <input class="inp" id="w-token" type="password" placeholder="Pega aquí el token del bot" autocomplete="off" spellcheck="false"/>
+      </div>
+      <div class="w-actions"><button class="btn-light" id="w-back1">ATRÁS</button><button class="btn-go" id="w-next1">SIGUIENTE</button></div>
+    </section>
+
+    <section class="w-step" data-step="2">
+      <span class="w-kicker">PASO 2 · OPCIONES</span>
+      <h2>¿CÓMO TE GUSTA?</h2>
+      <button class="opt" id="w-autostart" aria-pressed="true"><span>Encender el bot al abrir<small>Ayame se despierta sola</small></span><span class="pill">SÍ</span></button>
+      <button class="opt" id="w-login" aria-pressed="false"><span>Abrir con Windows<small>El launcher arranca al encender el PC</small></span><span class="pill">NO</span></button>
+      <div class="w-actions"><button class="btn-light" id="w-back2">ATRÁS</button><button class="btn-go" id="w-done">¡LISTO!</button></div>
+    </section>
+  </div>
+</div>
 
 <header id="titlebar">
   <div class="logo" aria-hidden="true">鬼</div>

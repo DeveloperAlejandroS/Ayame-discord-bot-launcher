@@ -55,7 +55,9 @@
         "installMode": "currentUser",
         "languages": [
           "Spanish"
-        ]
+        ],
+        "template": "installer/installer.nsi",
+        "installerIcon": "icons/icon.ico"
       }
     }
   }
