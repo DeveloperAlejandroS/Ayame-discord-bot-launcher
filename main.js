@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell } = require('electron');
 const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const os   = require('os');
@@ -31,9 +31,22 @@ function saveSettings(data) {
     botDir:    typeof data?.botDir === 'string' ? data.botDir : '',
     autoStart: !!data?.autoStart,
     tray:      !!data?.tray,
+    openAtLogin: !!data?.openAtLogin,
   };
   try { fs.writeFileSync(settingsPath, JSON.stringify(clean, null, 2)); } catch {}
   applyTray(clean.tray);
+  applyLoginItem(clean.openAtLogin);
+}
+
+// ── Abrir con Windows ─────────────────────────────────────────────────────────
+// Empaquetado basta con el ejecutable. Sin empaquetar (`electron .`) el
+// ejecutable es electron.exe y hay que pasarle la carpeta de la app.
+function applyLoginItem(openAtLogin) {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return;
+  const opts = app.isPackaged
+    ? { openAtLogin }
+    : { openAtLogin, path: process.execPath, args: [app.getAppPath()] };
+  try { app.setLoginItemSettings(opts); } catch {}
 }
 
 // ── Bandeja del sistema ───────────────────────────────────────────────────────
@@ -176,6 +189,7 @@ ipcMain.on('bot-start', (_event, dir) => {
   proc.on('close', code => {
     botProcess = null;
     api        = null;
+    lastFilters = [];
     startTime  = null;
     stopping   = false;
     clearTimeout(stopTimer);
@@ -259,19 +273,20 @@ function readApiInfo() {
   } catch { return null; }
 }
 
-function apiRequest(method, route, body) {
+function apiRequest(method, route, body, timeout = 1500) {
   return new Promise((resolve, reject) => {
     if (!api) return reject(new Error('API no disponible'));
     const data = body ? JSON.stringify(body) : null;
     const headers = { Authorization: `Bearer ${api.token}` };
     if (data) Object.assign(headers, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) });
-    const req = http.request({ host: '127.0.0.1', port: api.port, path: route, method, headers, timeout: 1500 }, res => {
+    const req = http.request({ host: '127.0.0.1', port: api.port, path: route, method, headers, timeout }, res => {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { if (text.length < 1_000_000) text += chunk; });
       res.on('end', () => {
-        try { resolve({ status: res.statusCode, body: JSON.parse(text) }); }
-        catch { reject(new Error('respuesta no válida')); }
+        let parsed = null;
+        try { parsed = JSON.parse(text); } catch {}
+        resolve({ status: res.statusCode, body: parsed });
       });
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
@@ -288,7 +303,11 @@ setInterval(async () => {
     if (!api) api = readApiInfo();
     if (!api) return;
     const [health, status] = await Promise.all([apiRequest('GET', '/health'), apiRequest('GET', '/status')]);
-    if (health.status === 200 && status.status === 200) send('bot-status', { health: health.body, status: status.body });
+    if (health.status === 200 && status.status === 200 && health.body && status.body) {
+      const filters = status.body.filters;
+      lastFilters = Array.isArray(filters) ? filters.filter(f => typeof f === 'string' && /^[\w-]{1,32}$/.test(f)) : [];
+      send('bot-status', { health: health.body, status: status.body });
+    }
   } catch {
     api = null; // se vuelve a leer el archivo en la próxima vuelta
   } finally {
@@ -296,19 +315,91 @@ setInterval(async () => {
   }
 }, 2000);
 
-const CONTROL_ACTIONS = new Set(['pause', 'resume', 'skip', 'stop', 'autoplay']);
+// Acciones de /control y cómo se valida cada argumento. Lo que llega de la
+// ventana nunca pasa tal cual a la API: se reconstruye campo a campo.
+let lastFilters = []; // filtros que anunció el bot en el último /status
+
+const isInt   = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+const isSnow  = v => typeof v === 'string' && /^\d{5,25}$/.test(v);
+const MAX_POS = 10_000;
+
+const CONTROL_ACTIONS = {
+  skip: () => ({}), stop: () => ({}), pause: () => ({}), resume: () => ({}), replay: () => ({}), clear: () => ({}),
+  volume:   o => isInt(o?.value, 0, 200) ? { value: o.value } : null,
+  seek:     o => Number.isFinite(o?.seconds) && o.seconds >= 0 && o.seconds <= 86_400 ? { seconds: Math.floor(o.seconds) } : null,
+  remove:   o => isInt(o?.index, 1, MAX_POS) ? { index: o.index } : null,
+  move:     o => isInt(o?.from, 1, MAX_POS) && isInt(o?.to, 1, MAX_POS) && o.from !== o.to ? { from: o.from, to: o.to } : null,
+  filter:   o => o?.name === null ? { name: null } : lastFilters.includes(o?.name) ? { name: o.name } : null,
+  autoplay: o => typeof o?.enabled === 'boolean' ? { enabled: o.enabled } : null,
+};
+
+const NO_API = { ok: false, code: 'offline', error: 'El bot no está encendido o su API aún no responde.' };
+
+/** Llamada a la API para la ventana: siempre devuelve { ok, ... } y nunca lanza. */
+async function apiCall(method, route, body, timeout) {
+  if (!botProcess || stopping || !api) return NO_API;
+  try {
+    const res = await apiRequest(method, route, body, timeout);
+    if (res.status === 404) return { ok: false, code: 'missing', error: 'Esta versión del bot no lo tiene: actualiza y reinicia el bot.' };
+    if (res.status === 409) return { ok: false, code: 'busy', error: res.body?.message || res.body?.error || 'Ya se está haciendo.' };
+    if (res.status !== 200 || !res.body || typeof res.body !== 'object') {
+      const msg = res.body?.error || res.body?.message;
+      return { ok: false, code: 'failed', error: typeof msg === 'string' ? msg.slice(0, 300) : `El bot respondió ${res.status}.` };
+    }
+    return { ok: true, data: res.body };
+  } catch (err) {
+    return { ok: false, code: 'failed', error: `Sin respuesta del bot (${err.message}).` };
+  }
+}
 
 ipcMain.handle('bot-control', async (_, action, opts) => {
-  if (!botProcess || !api || !CONTROL_ACTIONS.has(action)) return { ok: false };
-  const body = { action };
-  if (action === 'autoplay') body.enabled = opts?.enabled === true;
-  if (typeof opts?.guildId === 'string' && /^\d{5,25}$/.test(opts.guildId)) body.guildId = opts.guildId;
-  try {
-    const res = await apiRequest('POST', '/control', body);
-    return { ok: res.status === 200 };
-  } catch {
-    return { ok: false };
+  if (typeof action !== 'string' || !Object.hasOwn(CONTROL_ACTIONS, action)) return { ok: false, code: 'invalid', error: 'Acción no válida.' };
+  const args = CONTROL_ACTIONS[action](opts);
+  if (!args) return { ok: false, code: 'invalid', error: 'Valor no válido.' };
+  const body = { action, ...args };
+  if (isSnow(opts?.guildId)) body.guildId = opts.guildId;
+  const res = await apiCall('POST', '/control', body);
+  return res.ok ? { ok: true } : res;
+});
+
+ipcMain.handle('bot-ytdlp-update', () => apiCall('POST', '/ytdlp/update', {}, 120_000));
+
+ipcMain.handle('bot-history', (_, limit) => {
+  const n = isInt(limit, 1, 100) ? limit : 30;
+  return apiCall('GET', `/history?limit=${n}`);
+});
+
+ipcMain.handle('bot-alerts',       () => apiCall('GET', '/alerts', null, 5000));
+ipcMain.handle('bot-alerts-check', () => apiCall('POST', '/alerts/check', {}, 60_000));
+ipcMain.handle('bot-alerts-config', (_, cfg) => {
+  if (!isSnow(cfg?.guildId)) return { ok: false, code: 'invalid', error: 'Servidor no válido.' };
+  const body = { guildId: cfg.guildId };
+  if (cfg.enabled !== undefined) {
+    if (typeof cfg.enabled !== 'boolean') return { ok: false, code: 'invalid', error: 'Valor no válido.' };
+    body.enabled = cfg.enabled;
   }
+  if (cfg.channelId !== undefined) {
+    if (cfg.channelId !== null && !isSnow(cfg.channelId)) return { ok: false, code: 'invalid', error: 'Canal no válido.' };
+    body.channelId = cfg.channelId;
+  }
+  if (cfg.minDiscount !== undefined) {
+    if (!isInt(cfg.minDiscount, 0, 100)) return { ok: false, code: 'invalid', error: 'El descuento mínimo va de 0 a 100.' };
+    body.minDiscount = cfg.minDiscount;
+  }
+  return apiCall('POST', '/alerts/config', body, 5000);
+});
+
+// Enlaces de las tiendas (pantalla Avisos): solo https y solo estas webs.
+const EXTERNAL_HOSTS = new Set([
+  'store.epicgames.com', 'store.steampowered.com', 'www.cheapshark.com', 'cheapshark.com',
+  'gog.com', 'www.gog.com', 'humblebundle.com', 'www.humblebundle.com',
+]);
+ipcMain.handle('open-external', (_, url) => {
+  let u;
+  try { u = new URL(String(url)); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || !EXTERNAL_HOSTS.has(u.hostname)) return false;
+  shell.openExternal(u.href).catch(() => {});
+  return true;
 });
 
 // ── Bot play trigger (from Song List tab) ─────────────────────────────────────
