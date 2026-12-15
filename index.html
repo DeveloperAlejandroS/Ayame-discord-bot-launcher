@@ -287,6 +287,112 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
 .q-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-by { font-size: 11px; color: var(--muted); max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-dur { font: 11px var(--mono); color: var(--ink2); width: 40px; text-align: right; }
+/* Controles extra de Canciones: volumen, filtro, seek, cola */
+.np-card { gap: 12px; }
+.np-ctrl2 { display: flex; gap: 10px; align-items: center; }
+.mini { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: #9CA3AF; }
+#vol-val { font: 12px var(--mono); color: #F3F4F6; width: 48px; }
+#vol { -webkit-appearance: none; appearance: none; width: 180px; height: 8px; background: #2E2E38; outline: none; cursor: pointer; }
+#vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 18px; background: var(--acc); border: 0; }
+#vol:disabled { opacity: .45; cursor: default; }
+.seg-select {
+  height: 32px; padding: 0 10px; border: 0; background: #2E2E38; color: #F3F4F6; cursor: pointer;
+  font: 700 11px 'Segoe UI', sans-serif; letter-spacing: .1em; text-transform: uppercase; outline: none;
+}
+.seg-select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.seg-select:disabled { opacity: .45; cursor: default; }
+.seg-select.light { height: 40px; background: var(--card); color: var(--ink); font: 13px var(--mono); text-transform: none; letter-spacing: 0; }
+.seg-select option { background: var(--card); color: var(--ink); }
+.np-card.idle .np-ctrl2 { display: none; }
+#np-segs.seekable { cursor: pointer; padding: 5px 0; margin: -5px 0; }
+#np-segs.seekable:hover span:not(.on) { background: #3F3F48; }
+#np-segs span.on.ghost { background: #F07A68; }
+.mini-seg .seg { height: 28px; min-width: 0; padding: 0 12px; }
+.q-clear { height: 28px; padding: 0 10px; background: var(--track); color: var(--ink2); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+.q-clear:not(:disabled):hover { background: var(--acc); color: #fff; }
+.q-btns { display: flex; gap: 3px; flex-shrink: 0; }
+.q-btn { width: 24px; height: 24px; background: var(--track); color: var(--ink2); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.q-btn:not(:disabled):hover { background: var(--ink); color: #F3F4F6; }
+.q-btn.x:not(:disabled):hover, .q-btn.play:not(:disabled):hover { background: var(--acc); color: #fff; }
+.q-ago { font: 700 10px var(--mono); color: var(--acc); width: 52px; flex-shrink: 0; }
+#history-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
+#history-list[hidden] , #queue-list[hidden] { display: none; }
+/* Pantallas bajas: el título de Canciones encoge para que quepa la cola */
+#tab-songs .body { overflow-y: auto; }
+#tab-songs .body > * { flex-shrink: 0; }
+#tab-songs .queue { flex: 1 0 150px; }
+@media (max-height: 760px) {
+  #tab-songs .body, #tab-alerts .body, #tab-health .body { gap: 12px; padding-top: 20px; }
+  #tab-songs .title, #tab-alerts .title, #tab-health .title { font-size: 54px; }
+  #tab-songs #search-status { margin-top: -6px; }
+  #tab-songs .search label, #search-btn { height: 40px; }
+  #tab-songs .np-card { padding: 14px 18px; gap: 10px; }
+  #tab-songs .ctl { width: 38px; height: 38px; }
+  #tab-songs .ctl.wide { width: auto; }
+}
+
+/* ── Avisos ────────────────────────────────────────────────────────────── */
+.al-cols { flex: 1; min-height: 0; display: flex; gap: 36px; align-items: stretch; }
+.al-list { flex: 1; min-width: 0; max-width: 620px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 6px; }
+.al-list > * { flex-shrink: 0; }
+.al-side { width: 310px; flex-shrink: 0; overflow-y: auto; gap: 10px; background: var(--bg); padding: 0 0 4px; align-self: flex-start; max-height: 100%; }
+.al-free .empty { grid-column: 1 / -1; }
+.al-free { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 6px; }
+.game {
+  position: relative; display: flex; flex-direction: column; text-align: left;
+  background: var(--ink); color: #F3F4F6; min-width: 0;
+}
+.game::before { content: ''; position: absolute; top: 0; left: 0; width: 60px; height: 3px; background: var(--acc); z-index: 1; }
+.game img { width: 100%; height: 82px; object-fit: cover; background: #2E2E38; display: block; }
+.game .g-noimg { height: 82px; background: #2E2E38; display: grid; place-items: center; font: 900 26px var(--jp); color: #3F3F48; }
+.game .g-txt { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.game .g-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .g-meta { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: #9CA3AF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .g-meta b { color: var(--acc); font-weight: 700; }
+.game:hover .g-title { color: #F07A68; }
+.al-deals { display: flex; flex-direction: column; gap: 4px; }
+.deal { display: flex; gap: 12px; align-items: center; min-height: 40px; padding: 0 14px 0 0; background: var(--card); text-align: left; }
+.deal:hover .d-title { color: var(--acc-d); }
+.d-chip { width: 58px; align-self: stretch; flex-shrink: 0; display: grid; place-items: center; background: var(--acc); color: #fff; font: 700 12px var(--mono); }
+.d-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-store { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--muted); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.d-price { font: 700 12px var(--mono); color: var(--ink); white-space: nowrap; }
+.d-old { font: 11px var(--mono); color: var(--muted); text-decoration: line-through; white-space: nowrap; }
+.al-when { display: flex; gap: 18px; align-items: center; min-height: 40px; background: var(--card); padding: 0 14px; font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+.al-when b { color: var(--ink); font-size: 12px; letter-spacing: .02em; margin-left: 4px; white-space: nowrap; }
+.al-when span { white-space: nowrap; }
+#al-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
+#al-status.err { color: var(--acc-d); font-weight: 600; }
+#al-status.ok  { color: var(--ok); font-weight: 600; }
+
+/* ── Salud ─────────────────────────────────────────────────────────────── */
+#tab-health .body { overflow-y: auto; }
+#tab-health .body > * { flex-shrink: 0; }
+.hl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-width: 860px; }
+.hl-row { display: flex; gap: 14px; align-items: center; min-height: 52px; background: var(--card); padding-right: 12px; }
+.hl-row .chip {
+  width: 64px; align-self: stretch; flex-shrink: 0; display: grid; place-items: center;
+  font-size: 10px; font-weight: 700; letter-spacing: .12em;
+}
+.hl-row.ok   .chip { background: var(--ink); color: #4CC38A; }
+.hl-row.warn .chip { background: var(--ink); color: var(--warn); }
+.hl-row.err  .chip { background: var(--acc); color: #fff; }
+.hl-row.off  .chip { background: var(--track); color: var(--muted); }
+.hl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hl-name { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: var(--muted); }
+.hl-val { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-row .btn-dark { height: 32px; padding: 0 12px; font-size: 10px; flex-shrink: 0; }
+#ytdlp-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
+#ytdlp-status.err { color: var(--acc-d); font-weight: 600; }
+#ytdlp-status.ok  { color: var(--ok); font-weight: 600; }
+
+/* Barra de título estrecha: los contadores sin etiqueta y pestañas más juntas */
+@media (max-width: 1240px) {
+  #titlebar { gap: 10px; padding: 0 20px; }
+  nav { margin-left: 4px; }
+  .tab { padding: 0 9px; letter-spacing: .08em; }
+  .counter small { display: none; }
+}
 /* ── Ajustes ───────────────────────────────────────────────────────────── */
 .sq-btn.active { background: var(--ink); color: #F3F4F6; }
 .art-settings { right: 0; bottom: 0; height: 86%; max-height: 640px; opacity: .9; }
@@ -337,6 +443,8 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
     <button class="tab" data-tab="runtime">CONSOLA</button>
     <button class="tab" data-tab="logs">LOGS</button>
     <button class="tab" data-tab="songs">CANCIONES</button>
+    <button class="tab" data-tab="alerts">AVISOS</button>
+    <button class="tab" data-tab="health">SALUD</button>
   </nav>
   <div class="spacer"></div>
   <span class="counter" title="Servidores donde está el bot">
@@ -522,23 +630,113 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
         <div id="np-segs" aria-hidden="true"></div>
         <div class="np-ctrl">
           <button class="ctl primary" id="pause-btn" aria-label="Pausar">II</button>
+          <button class="ctl" id="replay-btn" aria-label="Volver a empezar la canción">↺</button>
           <button class="ctl" id="skip-btn" aria-label="Saltar"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4l10 8-10 8zM17 4h2v16h-2z"/></svg></button>
           <button class="ctl wide" id="autoplay-btn" aria-pressed="false">AUTOPLAY OFF</button>
           <button class="ctl danger" id="stop-music-btn" aria-label="Detener la música"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/></svg></button>
           <span id="np-time"></span>
         </div>
+        <div class="np-ctrl2">
+          <span class="mini">VOL</span>
+          <input type="range" id="vol" min="0" max="200" step="5" value="100" aria-label="Volumen"/>
+          <span id="vol-val">100 %</span>
+          <span class="mini" style="margin-left: auto">FILTRO</span>
+          <select id="filter-sel" class="seg-select" aria-label="Filtro de audio"><option value="">NINGUNO</option></select>
+        </div>
       </div>
 
       <div class="queue">
         <div class="queue-head">
-          <span class="label">COLA</span>
+          <div class="seg-group mini-seg" id="list-view">
+            <button class="seg active" data-view="queue">COLA</button>
+            <button class="seg" data-view="history">HISTORIAL</button>
+          </div>
           <span id="queue-count"></span>
           <span id="queue-meta"></span>
+          <button class="q-clear" id="queue-clear" disabled>VACIAR</button>
         </div>
         <div id="queue-list">
           <div class="empty" id="queue-empty">La cola está vacía.</div>
         </div>
+        <div id="history-list" hidden>
+          <div class="empty" id="history-empty">Inicia el bot para ver el historial.</div>
+        </div>
       </div>
+    </div>
+
+    <footer class="hints">
+      <span class="spacer"></span>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+    </footer>
+  </section>
+  <!-- ── Avisos ─────────────────────────────────────────────────────────── -->
+  <section class="panel" id="tab-alerts">
+    <div class="wm" style="right: -8px; top: 96px; font-size: 230px" aria-hidden="true">FREE<br/>GAMES</div>
+    <img class="art art-songs" src="art/songs.jpg" alt=""/>
+
+    <div class="body">
+      <div class="head">
+        <span class="eyebrow">—05 · JUEGOS GRATIS Y OFERTAS</span>
+        <h1 class="title">AVISOS</h1>
+        <span class="sub" id="alerts-sub">EL BOT ESTÁ DORMIDO</span>
+      </div>
+
+      <div class="al-cols">
+        <div class="al-list" id="al-list">
+          <span class="label">GRATIS AHORA</span>
+          <div class="al-free" id="al-free"></div>
+          <span class="label">MEJORES OFERTAS</span>
+          <div class="al-deals" id="al-deals"></div>
+        </div>
+
+        <div class="col al-side">
+          <span class="label">REVISIÓN</span>
+          <div class="al-when">
+            <span>ÚLTIMA <b id="al-last">—</b></span>
+            <span>PRÓXIMA <b id="al-next">—</b></span>
+          </div>
+          <button class="btn-dark" id="al-check" disabled>REVISAR AHORA</button>
+
+          <span class="label" style="margin-top: 6px">AVISOS EN DISCORD</span>
+          <label class="field">SERVIDOR
+            <select class="inp seg-select light" id="al-guild" disabled></select>
+          </label>
+          <button class="opt" id="al-enabled" aria-pressed="false" disabled><span>Avisar en este servidor<small>Publica juegos gratis y ofertas</small></span><span class="pill">NO</span></button>
+          <div class="grid2">
+            <label class="field">CANAL
+              <select class="inp seg-select light" id="al-channel" disabled></select>
+            </label>
+            <label class="field">DESCUENTO MÍN.
+              <span class="unit"><input class="inp" id="al-min" type="number" min="0" max="100" disabled/><span>%</span></span>
+            </label>
+          </div>
+          <button class="btn-acc" id="al-save" disabled>GUARDAR</button>
+          <p id="al-status"></p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="hints">
+      <button class="hint" id="al-refresh"><span class="key" aria-hidden="true">◻</span>Recargar</button>
+      <span class="spacer"></span>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+    </footer>
+  </section>
+
+  <!-- ── Salud ──────────────────────────────────────────────────────────── -->
+  <section class="panel" id="tab-health">
+    <div class="wm jp" style="right: -6px; top: 60px; font-size: 250px" aria-hidden="true">健康</div>
+    <img class="art art-console" src="art/console.jpg" alt=""/>
+
+    <div class="body">
+      <div class="head">
+        <span class="eyebrow">—06 · ESTADO DEL SISTEMA</span>
+        <h1 class="title">SALUD</h1>
+        <span class="sub" id="health-sub">—</span>
+      </div>
+
+      <div class="hl-grid" id="hl-grid"></div>
+      <p id="ytdlp-status"></p>
     </div>
 
     <footer class="hints">
@@ -553,7 +751,7 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
 
     <div class="body">
       <div class="head">
-        <span class="eyebrow">—05 · CONFIGURACIÓN</span>
+        <span class="eyebrow">—07 · CONFIGURACIÓN</span>
         <h1 class="title">AJUSTES</h1>
         <span class="sub">Edita el .env sin abrir archivos. El token nunca se muestra.</span>
       </div>
@@ -603,6 +801,7 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
           <button class="opt" id="opt-slash" aria-pressed="true"><span>Comandos con /<small>/play, /skip… en cada servidor</small></span><span class="pill">SÍ</span></button>
           <button class="opt" id="opt-ytdlp" aria-pressed="true"><span>Actualizar yt-dlp solo<small>Al arrancar y cada 24 h</small></span><span class="pill">SÍ</span></button>
           <button class="opt" id="opt-autostart" aria-pressed="false"><span>Iniciar bot al abrir<small>Se enciende al abrir el launcher</small></span><span class="pill">NO</span></button>
+          <button class="opt" id="opt-login" aria-pressed="false"><span>Abrir con Windows<small>El launcher se abre al iniciar sesión</small></span><span class="pill">NO</span></button>
           <button class="opt" id="opt-tray" aria-pressed="false"><span>Minimizar a la bandeja<small>Alt+F4 la esconde y la música sigue</small></span><span class="pill">NO</span></button>
         </div>
       </div>
