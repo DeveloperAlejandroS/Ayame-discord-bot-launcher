@@ -56,7 +56,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outli
   -webkit-app-region: drag;
   position: relative; z-index: 5;
   display: flex; align-items: center; gap: 14px;
-  height: 56px; padding: 0 0 0 28px; flex-shrink: 0;
+  height: 56px; padding: 0 28px; flex-shrink: 0;
 }
 #titlebar button, #titlebar input { -webkit-app-region: no-drag; }
 .logo {
@@ -84,14 +84,10 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
   display: grid; place-items: center;
 }
 .sq-btn svg { width: 15px; height: 15px; }
-.win-btns { display: flex; margin-left: 6px; }
-.win-btn { width: 46px; height: 56px; color: var(--ink2); font-size: 13px; }
-.win-btn:hover { background: var(--track); }
-#btn-close:hover { background: var(--acc); color: #fff; }
 
 /* Ajustes (carpeta del bot) */
 #settings {
-  position: absolute; z-index: 6; top: 56px; right: 140px; width: 460px;
+  position: absolute; z-index: 6; top: 56px; right: 28px; width: 460px;
   background: var(--ink); color: #F3F4F6; padding: 18px; display: none;
   flex-direction: column; gap: 10px;
 }
@@ -329,11 +325,6 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
   <button class="sq-btn" id="settings-btn" aria-label="Ajustes" aria-expanded="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
   </button>
-  <div class="win-btns">
-    <button class="win-btn" id="btn-min" aria-label="Minimizar">─</button>
-    <button class="win-btn" id="btn-max" aria-label="Maximizar">□</button>
-    <button class="win-btn" id="btn-close" aria-label="Cerrar">✕</button>
-  </div>
 </header>
 
 <div id="settings" role="dialog" aria-label="Ajustes">

@@ -52,9 +52,8 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.go)));
 
 // ── Ventana ────────────────────────────────────────────────────────────────
-$('btn-min').addEventListener('click',   () => window.ayame.minimize());
-$('btn-max').addEventListener('click',   () => window.ayame.maximize());
-$('btn-close').addEventListener('click', () => window.ayame.close());
+// Sin botones de ventana: se cierra con "Cerrar launcher" (Inicio) o Alt+F4,
+// se minimiza desde la barra de tareas y doble clic en la barra de arriba maximiza.
 $('quit-btn').addEventListener('click',  () => window.ayame.close());
 
 // ── Barras de stats ────────────────────────────────────────────────────────
