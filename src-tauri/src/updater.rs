@@ -120,7 +120,11 @@ pub fn launcher_check(current: &str) -> Value {
             "page": r.page,
         }),
         Ok(None) => json!({ "ok": true, "current": current, "latest": null, "available": false }),
-        Err(e) => fail("offline", format!("Could not check GitHub: {e}")),
+        Err(e) => {
+            let mut v = fail("offline", format!("Could not check GitHub: {e}"));
+            v["current"] = json!(current);
+            v
+        }
     }
 }
 

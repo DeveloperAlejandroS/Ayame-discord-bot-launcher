@@ -1,6 +1,6 @@
 [package]
 name = "ayame-launcher"
-version = "2.2.0"
+version = "2.2.1"
 description = "Ayame Launcher: arranca, para y controla el bot Ayame"
 edition = "2021"
 publish = false
@@ -14,7 +14,7 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
-ureq = { version = "2", default-features = false, features = ["json"] }
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
 base64 = "0.22"
 tauri-plugin-opener = "2"
 tauri-plugin-autostart = "2"

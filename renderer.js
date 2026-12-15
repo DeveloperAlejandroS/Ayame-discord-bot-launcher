@@ -1230,7 +1230,7 @@ function paintUpdates() {
   lb.hidden = true;
   if (upd.busy === 'launcher') setHealth('updlauncher', 'warn', 'DOWNLOADING… it closes and reopens by itself');
   else if (!L) setHealth('updlauncher', 'off', 'Checking GitHub…');
-  else if (!L.ok) setHealth('updlauncher', 'off', L.error || 'Could not check');
+  else if (!L.ok) setHealth('updlauncher', 'off', L.current ? `v${L.current} · could not check GitHub` : (L.error || 'Could not check'));
   else if (L.available) {
     setHealth('updlauncher', 'warn', `v${L.current} → v${L.latest} AVAILABLE`);
     lb.hidden = false;
