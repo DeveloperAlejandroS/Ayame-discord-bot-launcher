@@ -10,3 +10,6 @@ coverage/
 *.sublime-project
 src-tauri/target/
 src-tauri/gen/
+
+# Ilustraciones del personaje (arte de terceros): solo en local, no se suben
+art/

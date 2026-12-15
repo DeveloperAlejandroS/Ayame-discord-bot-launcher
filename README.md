@@ -11,17 +11,33 @@ App de escritorio (Electron, Linux y Windows) para arrancar y parar el bot
 
 En Windows, haz doble clic en `launch.cmd` (hace lo mismo).
 
-En la pestaña de inicio elige la carpeta del bot (por defecto `../bot` o `../Ayame_discord_bot` si existen, y si no `~/Ayame_discord_bot`) y pulsa Start.
+La carpeta del bot se elige en **Ajustes** (el engranaje de arriba a la derecha) (por defecto `../bot` o
+`../Ayame_discord_bot` si existen, y si no `~/Ayame_discord_bot`). Para encender o apagar el bot,
+pulsa las barras de **ESTADO** en Inicio.
 
-- **Runtime / Logs:** salida del bot; la pestaña Logs solo muestra errores y avisos.
-- **Song List:** escribe una canción o URL; el launcher la deja en `.play-trigger` dentro de la
+- **Inicio:** estado, barras de stats (tiempo activa, canciones, cola, RAM del bot) y lo que suena.
+- **Consola / Logs:** salida del bot con filtros; Logs solo guarda errores y avisos.
+- **Canciones:** escribe una canción o URL; el launcher la deja en `.play-trigger` dentro de la
   carpeta del bot y el bot la reproduce en el canal de voz donde esté (o donde haya gente).
-- **Now Playing, cola y estadísticas:** salen de las líneas `[AYAME:TRACK]`, `[AYAME:QUEUE]`,
-  `[AYAME:IDLE]` y `[AYAME:SKIP]` que imprime el bot.
-- **Stop y cierre de la ventana:** el bot sale del canal de voz y se apaga. En Linux se le envía
+  Pausa, saltar, detener y autoplay van por la API local del bot (`.ayame-api.json`, solo 127.0.0.1).
+- **Sonando, cola y servidores:** salen de la API local del bot y, si no está, de las líneas
+  `[AYAME:TRACK]`, `[AYAME:QUEUE]`, `[AYAME:IDLE]` y `[AYAME:SKIP]` que imprime el bot.
+- **Ajustes:** edita el `.env` del bot sin abrir archivos (token, prefijo, minutos antes de salir
+  del canal, cada cuántas horas mira juegos gratis, días de logs, comandos con / y actualizar yt-dlp).
+  El token nunca se muestra: solo se puede poner uno nuevo. Si falta, sale una guía de primera vez.
+  Si el bot está encendido, al guardar se reinicia para aplicarlo. También: **iniciar el bot al
+  abrir** y **minimizar a la bandeja** (Alt+F4 esconde la ventana y la música sigue; se sale con
+  "Cerrar launcher" o desde el icono de la bandeja).
+- **Detener y cierre de la ventana:** el bot sale del canal de voz y se apaga. En Linux se le envía
   `SIGTERM` y en Windows se escribe `shutdown` en su entrada estándar. Si no cierra en 5 s, se fuerza.
-- **Resource Usage:** RAM y CPU solo de la app, no del sistema. **Bot** incluye npm, yt-dlp y ffmpeg;
-  **Launcher** incluye todos los procesos de Electron. La CPU es el % del total del equipo.
+- **RAM y CPU:** solo de la app, no del sistema. El bot incluye npm, yt-dlp y ffmpeg; el launcher
+  incluye todos los procesos de Electron. La CPU es el % del total del equipo.
+
+### Ilustraciones
+
+Las imágenes de Ayame van en `art/` (`home.jpg`, `console.jpg`, `logs.jpg`, `songs.jpg`) y **no se
+suben al repositorio** (están en `.gitignore`), porque son arte de terceros. Si falta alguna, esa
+pantalla se ve igual pero sin ilustración.
 
 ## Nota sobre `--no-sandbox`
 
