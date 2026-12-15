@@ -34,7 +34,7 @@ pub fn open(url: Option<&Value>) -> bool {
     let Some(href) = allowed(url) else { return false };
     std::thread::spawn(move || {
         if let Err(e) = tauri_plugin_opener::open_url(&href, None::<&str>) {
-            eprintln!("[Launcher] No se pudo abrir el enlace: {e}");
+            eprintln!("[Launcher] Could not open the link: {e}");
         }
     });
     true

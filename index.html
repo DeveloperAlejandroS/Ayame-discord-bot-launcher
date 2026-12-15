@@ -1,527 +1,503 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Ayame Launcher</title>
 <style>
-/* Diseño "hoja de personaje" de videojuego: gris claro, esquinas rectas,
-   un solo acento rojo (#DE3E28, el color oficial de Ayame). */
+/* Frosted glass: pink wallpaper, glass frame, white cards, one red accent
+   (#DE3E28, Ayame's official color). English only. */
+@font-face { font-family: 'Fredoka'; src: url('fonts/fredoka.woff2') format('woff2'); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Poppins'; src: url('fonts/poppins-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --bg:    #E4E4E6;
-  --card:  #F2F2F4;
-  --track: #D0D0D4;
-  --wm:    #D3D3D7;
-  --ink:   #18181D;
-  --ink2:  #3F3F48;
-  --muted: #6B6B76;
+  --ink:   #3A1D21;
+  --ink2:  #6A4A4E;
+  --muted: #9A7C80;
   --acc:   #DE3E28;
   --acc-d: #AD2128;
-  --ok:    #1F9D61;
-  --warn:  #F2B21B;
-  --display: 'Bahnschrift', 'Arial Narrow', sans-serif;
+  --ok:    #2FA36B;
+  --warn:  #E7A321;
+  --dark:  rgba(42, 21, 24, .86);
+  --dark2: rgba(255, 255, 255, .12);
+  --card:  rgba(255, 255, 255, .9);
+  --soft:  rgba(255, 255, 255, .6);
+  --track: rgba(58, 29, 33, .1);
+  --glass: rgba(255, 255, 255, .26);
+  --line:  rgba(255, 255, 255, .6);
+  --round: 'Fredoka', 'Segoe UI', sans-serif;
+  --mono:  'JetBrains Mono', Consolas, 'Cascadia Mono', monospace;
   --jp:    'Yu Gothic UI', 'Yu Gothic', 'Meiryo', sans-serif;
-  --mono:  Consolas, 'Cascadia Mono', ui-monospace, monospace;
+  --shadow: 0 12px 30px rgba(90, 20, 25, .18);
 }
 html, body { height: 100%; }
 body {
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  background: var(--bg);
-  color: var(--ink);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  user-select: none;
+  font-family: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink); overflow: hidden; user-select: none;
+  background:
+    radial-gradient(circle at 18% 20%, #F5B4B0 0, transparent 42%),
+    radial-gradient(circle at 85% 80%, #B8455A 0, transparent 45%),
+    radial-gradient(circle at 70% 15%, #E98A86 0, transparent 40%),
+    linear-gradient(135deg, #D98580, #B9575E);
 }
+.wall { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; }
+.wall-tint { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: rgba(201, 112, 106, .28); }
+#dragbar { -webkit-app-region: drag; position: fixed; left: 0; right: 0; top: 0; height: 30px; z-index: 40; }
+
 button { font-family: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
 button:disabled { cursor: default; opacity: .45; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-.mono { font-family: var(--mono); }
-.label {
-  font-size: 13px; font-weight: 600; letter-spacing: .06em;
-  border-left: 2px solid var(--ink); padding-left: 8px;
-}
-.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .2em; color: var(--muted); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.acc { color: var(--acc); }
+.spacer { flex: 1; }
+.card { background: var(--card); border-radius: 26px; box-shadow: var(--shadow); }
+.card.dark { background: var(--dark); color: #fff; }
+.label { font: 700 12px var(--round); letter-spacing: .06em; color: var(--ink2); }
 .title {
-  font-family: var(--display); font-stretch: 75%; font-weight: 700;
-  font-size: 76px; line-height: .85; letter-spacing: .01em;
+  font: 700 54px/1 var(--mono); letter-spacing: .02em; color: #fff;
+  -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill;
 }
-.sub { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+.sub { font: 600 11px var(--mono); letter-spacing: .08em; color: #fff; text-shadow: 0 1px 6px rgba(58,29,33,.45);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 
-/* ── Barra de título ───────────────────────────────────────────────────── */
+.btn-dark, .btn-light, .btn-acc {
+  height: 40px; padding: 0 18px; border-radius: 20px; font: 600 13px 'Poppins', sans-serif; white-space: nowrap;
+}
+.btn-dark  { background: #2A1518; color: #fff; }
+.btn-light { background: var(--card); color: var(--ink); }
+.btn-acc   { background: var(--acc); color: #fff; }
+.btn-dark:not(:disabled):hover { background: #4A2328; }
+.btn-acc:not(:disabled):hover  { background: var(--acc-d); }
+.btn-light:not(:disabled):hover { background: #fff; }
+
+/* ── Left dock ─────────────────────────────────────────────────────────── */
 #titlebar {
   -webkit-app-region: drag;
-  position: relative; z-index: 5;
-  display: flex; align-items: center; gap: 14px;
-  height: 56px; padding: 0 28px; flex-shrink: 0;
+  position: fixed; z-index: 30; left: 26px; top: 50%; transform: translateY(-50%);
+  width: 76px; padding: 14px 0; border-radius: 38px;
+  background: var(--glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(90, 20, 25, .22);
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-#titlebar button, #titlebar input { -webkit-app-region: no-drag; }
+#titlebar button { -webkit-app-region: no-drag; }
 .logo {
-  width: 28px; height: 28px; background: var(--ink); color: var(--acc);
-  display: grid; place-items: center; font: 900 16px var(--jp);
+  width: 50px; height: 50px; border-radius: 50%; background: #fff; color: var(--acc);
+  display: grid; place-items: center; font: 900 22px var(--jp); margin-bottom: 4px;
 }
-#party { display: flex; gap: 4px; }
-.party-chip {
-  width: 28px; height: 28px; display: grid; place-items: center;
-  color: #fff; font-size: 11px; font-weight: 700;
-}
-nav { display: flex; gap: 2px; margin-left: 12px; }
+nav { display: flex; flex-direction: column; gap: 10px; }
 .tab {
-  height: 30px; padding: 0 12px; font-size: 11px; font-weight: 700;
-  letter-spacing: .12em; color: var(--ink2);
+  width: 50px; height: 50px; border-radius: 50%; background: #2A1518; color: #fff;
+  display: grid; place-items: center; transition: background-color .18s, transform .12s;
 }
-.tab:hover  { background: var(--track); }
-.tab.active { background: var(--ink); color: #F3F4F6; }
-.spacer { flex: 1; }
-.counter { display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 500; }
-.counter small { font-size: 11px; color: var(--muted); letter-spacing: .1em; }
-.counter svg { width: 16px; height: 16px; }
-.sq-btn {
-  width: 30px; height: 30px; background: var(--track); color: var(--ink);
-  display: grid; place-items: center;
+.tab svg { width: 22px; height: 22px; }
+.tab:hover { background: #4A2328; }
+.tab.active { background: var(--acc); }
+#titlebar .spacer { flex: 0 0 4px; }
+#party { display: flex; flex-direction: column; gap: 6px; }
+.party-chip {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; font: 700 11px var(--round); border: 2px solid rgba(255,255,255,.8);
 }
-.sq-btn svg { width: 15px; height: 15px; }
+.counter[hidden] { display: none; }
 
-.btn-dark  { height: 36px; padding: 0 14px; background: var(--ink); color: #F3F4F6; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
-.btn-light { height: 36px; padding: 0 14px; background: var(--track); color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+/* Status pill (top right) */
+#statuspill {
+  position: fixed; z-index: 31; right: 50px; top: 50px; display: flex; align-items: center; gap: 10px;
+  background: rgba(255, 255, 255, .88); border-radius: 22px; padding: 8px 16px; box-shadow: var(--shadow);
+}
+#sp-clock { font: 500 12px var(--mono); }
+#statuspill .dot { width: 10px; height: 10px; border-radius: 50%; background: #B9A0A3; }
+#statuspill.on .dot { background: var(--ok); animation: online 2.4s ease-in-out infinite; }
+#statuspill.busy .dot { background: var(--warn); }
+#sp-text { font: 700 14px var(--round); }
 
-/* ── Paneles ───────────────────────────────────────────────────────────── */
-#content { position: relative; flex: 1; min-height: 0; }
+/* ── Panels: glass frame + floating dock ────────────────────────────────── */
+#content { position: fixed; inset: 0; z-index: 1; }
 .panel {
-  position: absolute; inset: -56px 0 0 0; padding-top: 56px;
+  position: absolute; inset: 0; padding: 36px 24px 84px 128px;
   display: none; flex-direction: column; overflow: hidden;
 }
 .panel.active { display: flex; }
-.wm {
-  position: absolute; z-index: 0; pointer-events: none;
-  font-family: var(--display); font-stretch: 75%; font-weight: 700;
-  color: var(--wm); line-height: .82; letter-spacing: -4px; text-align: right;
-}
-.wm.jp { font-family: var(--jp); font-weight: 900; writing-mode: vertical-rl; letter-spacing: 0; line-height: .95; }
-/* Ilustración: mezclada con el fondo y difuminada solo por la izquierda */
-.art {
-  position: absolute; z-index: 0; pointer-events: none;
-  mix-blend-mode: multiply;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28%);
+.panel::before {
+  content: ''; position: absolute; left: 128px; top: 36px; right: 24px; bottom: 84px; z-index: 0;
+  border-radius: 40px; background: var(--glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(90, 20, 25, .22); pointer-events: none;
 }
 .body {
-  position: relative; z-index: 1; flex: 1; min-height: 0;
-  display: flex; flex-direction: column; gap: 22px; padding: 30px 48px 14px;
+  position: relative; z-index: 3; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; gap: 18px; padding: 30px 40px 24px;
+}
+/* Ayame: whole body, soft fade at the feet, never a straight cut */
+.art {
+  position: absolute; z-index: 2; pointer-events: none; bottom: 0; right: 40px;
+  height: min(92%, 740px); width: auto;
+  -webkit-mask-image: linear-gradient(to bottom, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 88%, transparent 100%);
+  filter: drop-shadow(0 14px 30px rgba(90, 20, 25, .25));
 }
 .hints {
-  position: relative; z-index: 2; display: flex; gap: 26px; align-items: center;
-  padding: 10px 48px 20px; font-size: 12px; font-weight: 500; flex-shrink: 0;
+  position: absolute; z-index: 5; left: 128px; right: 24px; bottom: 16px;
+  display: flex; gap: 10px; justify-content: center; align-items: center;
 }
-.hint { display: flex; gap: 8px; align-items: center; font-size: 12px; background: var(--bg); padding: 4px 8px; margin: -4px -8px; }
-.hint:hover { color: var(--acc-d); }
-.key {
-  width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--ink);
-  display: grid; place-items: center; font-size: 9px; font-weight: 700;
+.hints .spacer { display: none; }
+.hint {
+  height: 44px; padding: 0 20px; border-radius: 22px; background: #2A1518; color: #fff;
+  font: 600 13px 'Poppins', sans-serif; display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow);
 }
-.key.acc  { border-color: var(--acc); color: var(--acc); }
-.key.fill { background: var(--ink); color: var(--bg); font-size: 10px; }
-.hint-text { font-size: 11px; letter-spacing: .16em; color: var(--ink2); background: var(--bg); padding: 4px 8px; }
+.hint:not(:disabled):hover { background: #4A2328; }
+.hint.danger { background: var(--acc); }
+.hint.danger:not(:disabled):hover { background: var(--acc-d); }
+.key { display: none; }
+.hint-text {
+  height: 44px; padding: 0 18px; border-radius: 22px; background: var(--card); color: var(--ink2);
+  font: 500 12px var(--mono); display: flex; align-items: center; box-shadow: var(--shadow);
+}
 
-/* Barras de stats: el tramo oscuro siempre cubre la etiqueta */
-.stats { display: flex; flex-direction: column; gap: 6px; }
-.stat { position: relative; height: 16px; background: var(--track); }
-.stat .fill {
-  position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink);
-  width: 120px; transition: width .4s ease;
-}
-.stat .lbl {
-  position: absolute; left: 8px; top: 0; line-height: 16px; color: #fff;
-  font-size: 10px; font-weight: 600; letter-spacing: .1em; white-space: nowrap;
-}
-.stat .val { color: var(--acc); margin-left: 4px; }
+/* Stat bars: rounded, red fill */
+.stats { display: flex; flex-direction: column; gap: 8px; }
+.stat { position: relative; height: 22px; background: var(--track); border-radius: 11px; overflow: hidden; }
+.card.dark .stat { background: rgba(255, 255, 255, .12); }
+.stat .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--acc); width: 120px; border-radius: 11px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.stat .lbl { position: absolute; left: 12px; top: 0; line-height: 22px; color: #fff; font: 600 10px var(--mono); letter-spacing: .06em; white-space: nowrap; }
+.stat .val { color: #fff; margin-left: 6px; font-weight: 800; }
 
-/* Botones de filtro / segmentos */
-.seg-group { display: flex; gap: 4px; }
+/* Pills */
+.seg-group { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg {
-  height: 36px; min-width: 64px; padding: 0 12px; background: var(--track);
-  color: var(--ink2); font-size: 11px; font-weight: 700; letter-spacing: .1em;
+  height: 36px; padding: 0 16px; border-radius: 18px; background: var(--card); color: var(--ink);
+  font: 600 12px 'Poppins', sans-serif;
 }
-.seg.active { background: var(--ink); color: #F3F4F6; }
-.seg .n { opacity: .6; margin-left: 4px; }
+.seg.active { background: var(--acc); color: #fff; }
+.seg .n { opacity: .65; margin-left: 6px; font-family: var(--mono); }
+.toolbar { display: flex; gap: 10px; align-items: center; max-width: 760px; }
 
-/* ── Inicio ────────────────────────────────────────────────────────────── */
-.art-home { right: 0; bottom: 0; height: 94%; max-height: 760px; }
-.diag {
-  position: absolute; z-index: 0; left: 60%; top: 0; width: 2px; height: 120%;
-  background: var(--acc); opacity: .55; transform: rotate(-14deg); transform-origin: top;
+/* ── Home ──────────────────────────────────────────────────────────────── */
+.vjp { position: absolute; z-index: 2; left: 1010px; top: 260px; writing-mode: vertical-rl;
+  font: 700 22px var(--jp); letter-spacing: .3em; color: #fff; text-shadow: 0 2px 10px rgba(58,29,33,.4); pointer-events: none; }
+.art-home { right: auto; left: 500px; height: min(94%, 760px); }
+#tab-home .body { max-width: 440px; gap: 16px; }
+.clock #home-clock { font: 700 74px/1 var(--mono); color: #fff; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; letter-spacing: .02em; }
+.clock #home-date { font: 600 14px var(--mono); color: #fff; text-shadow: 0 1px 6px rgba(58,29,33,.45); margin-top: 6px; }
+.status-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.status-card .title { font-size: 34px; -webkit-text-stroke: 0; color: #fff; }
+.namerow { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+.role { font: 600 10px var(--mono); letter-spacing: .12em; color: rgba(255,255,255,.6); margin-top: 4px; }
+#power {
+  display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px;
+  background: rgba(255, 255, 255, .14); color: #fff;
 }
-#tab-home .body { max-width: 680px; gap: 24px; }
-.kanji { font: 900 30px/1 var(--jp); letter-spacing: .02em; }
-.acc { color: var(--acc); }
-.namerow { display: flex; gap: 22px; align-items: flex-start; }
-.namerow .stats { flex: 1; min-width: 220px; padding-top: 4px; }
-.role { font-size: 11px; font-weight: 600; letter-spacing: .12em; margin-top: 4px; }
-#home-quote { font-size: 16px; font-weight: 700; }
-#home-desc { font-size: 13px; line-height: 1.6; color: var(--ink2); max-width: 470px; margin-top: 6px; }
-.selectors { display: flex; gap: 48px; }
-.selectors > div { display: flex; flex-direction: column; gap: 10px; }
-#power { width: 88px; display: flex; flex-direction: column; gap: 4px; }
-#power .pbar { height: 9px; background: var(--track); transition: background .2s; }
-#power .pbar.lit { background: var(--ink); }
-#power.busy .pbar.lit { background: var(--acc); }
-#power-text { font-size: 10px; font-weight: 700; letter-spacing: .1em; margin-top: 4px; }
-.tiles { display: flex; gap: 6px; }
-.tile { display: flex; flex-direction: column; gap: 6px; align-items: center; }
-.tile .box {
-  width: 46px; height: 46px; display: grid; place-items: center;
-  background: var(--track); color: var(--ink2);
-}
-.tile .box svg { width: 20px; height: 20px; }
-.tile:hover .box { background: var(--ink); color: #F3F4F6; }
-.tile span:last-child { font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+#power .pbar { width: 6px; height: 16px; border-radius: 3px; background: rgba(255, 255, 255, .25); transition: background .3s; }
+#power .pbar.lit { background: #fff; }
+#power.on { background: var(--acc); }
+#power.busy .pbar.lit { background: var(--warn); }
+#power:not(:disabled):hover { filter: brightness(1.1); }
+#power-text { font: 700 13px var(--round); margin-left: 6px; }
+.quote-card { padding: 14px 18px; }
+#home-quote { font: 700 15px var(--round); }
+#home-desc { font-size: 12px; line-height: 1.55; color: var(--ink2); margin-top: 4px; }
 .np-strip {
-  display: flex; gap: 12px; align-items: center; max-width: 500px;
-  background: var(--ink); color: #F3F4F6; padding: 10px 14px;
+  display: flex; gap: 12px; align-items: center; border-radius: 22px; background: var(--dark); color: #fff;
+  padding: 12px 16px; box-shadow: var(--shadow);
 }
-.np-strip .tag { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: var(--acc); flex-shrink: 0; }
+.np-strip .tag { font: 700 10px var(--mono); letter-spacing: .1em; color: #FF8A78; flex-shrink: 0; }
 #home-np-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#home-np-time { font: 11px var(--mono); color: #9CA3AF; }
+#home-np-time { font: 11px var(--mono); color: rgba(255,255,255,.6); }
 
-/* ── Consola ───────────────────────────────────────────────────────────── */
-.art-console { right: 0; top: 56px; width: 250px; }
-/* Imagen pequeña: también se difumina por abajo para que no acabe en un corte recto */
-.art-console {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28%), linear-gradient(to top, transparent 0%, #000 30%);
-  -webkit-mask-composite: source-in;
-}
-.head-row { display: flex; gap: 26px; align-items: flex-start; max-width: 680px; }
-.head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.head-row .stats { flex: 1; min-width: 220px; padding-top: 22px; }
-.toolbar { display: flex; gap: 40px; align-items: flex-end; }
-.toolbar > div { display: flex; flex-direction: column; gap: 10px; }
+/* ── Console ───────────────────────────────────────────────────────────── */
+.art-console { height: min(80%, 620px); right: 34px; }
+#tab-runtime .body { padding-right: 300px; }
+.head-row { display: flex; gap: 26px; align-items: flex-start; }
+.head-row .stats { flex: 1; max-width: 340px; padding-top: 6px; }
 .console {
-  position: relative; flex: 1; min-height: 120px; overflow-y: auto;
-  background: var(--ink); color: #D7D7DC; padding: 14px 20px;
-  font: 12.5px/1.7 var(--mono); user-select: text;
+  position: relative; flex: 1; min-height: 120px; overflow-y: auto; border-radius: 26px;
+  background: var(--dark); color: #EBDDDF; padding: 16px 20px; box-shadow: var(--shadow);
+  font: 12px/1.7 var(--mono); user-select: text;
 }
-.console::before { content: ''; position: sticky; display: block; top: -14px; margin: -14px 0 10px -20px; width: 120px; height: 3px; background: var(--acc); }
 .log-line { display: flex; gap: 14px; white-space: pre-wrap; word-break: break-word; }
-.log-line .t { color: #6B6B76; flex-shrink: 0; }
+.log-line .t { color: rgba(255,255,255,.4); flex-shrink: 0; }
 .log-line .k { width: 48px; flex-shrink: 0; font-weight: 700; }
-.k-info { color: #7AA7FF; } .k-ok { color: #4CC38A; } .k-music { color: #F07A68; }
-.k-warn { color: var(--warn); } .k-err { color: #FF6B6B; } .k-sys { color: #B9A9D9; }
+.k-info { color: #8DB4FF; } .k-ok { color: #5FD69C; } .k-music { color: #FF8A78; }
+.k-warn { color: #FFC857; } .k-err { color: #FF6B6B; } .k-sys { color: #D4B8F0; }
 .console[data-filter="info"]  .log-line:not(.c-info):not(.c-ok):not(.c-sys) { display: none; }
 .console[data-filter="music"] .log-line:not(.c-music) { display: none; }
 .console[data-filter="warn"]  .log-line:not(.c-warn):not(.c-err) { display: none; }
 ::-webkit-scrollbar { width: 8px; }
-::-webkit-scrollbar-thumb { background: #3F3F48; }
+::-webkit-scrollbar-thumb { background: rgba(58, 29, 33, .3); border-radius: 4px; }
+.console::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .25); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ── Logs ──────────────────────────────────────────────────────────────── */
-.art-logs { right: 0; bottom: 0; height: 100%; }
-/* Estas dos ilustraciones están recortadas por arriba: también se difuminan ahí */
-.art-logs, .art-songs {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28%), linear-gradient(to bottom, transparent 0%, #000 22%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-#tab-logs .body { max-width: 740px; }
-.nope {
-  position: absolute; z-index: 1; right: 110px; bottom: 110px;
-  background: var(--ink); color: #F3F4F6; padding: 10px 16px; font-size: 13px; font-weight: 700;
-}
-.nope span { font-weight: 400; color: #9CA3AF; }
-#logs-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
-.entry { display: flex; gap: 14px; background: var(--card); flex-shrink: 0; }
-.entry .chip {
-  width: 64px; flex-shrink: 0; display: grid; place-items: center;
-  font-size: 10px; font-weight: 700; letter-spacing: .12em;
-}
+.art-logs { height: min(88%, 690px); }
+#tab-logs .body { padding-right: 330px; }
+#logs-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.entry { display: flex; gap: 14px; align-items: center; background: var(--card); border-radius: 18px; flex-shrink: 0; padding: 10px 14px; }
+.entry .chip { flex-shrink: 0; padding: 4px 10px; border-radius: 12px; font: 700 10px var(--mono); letter-spacing: .06em; }
 .entry.error .chip { background: var(--acc); color: #fff; }
-.entry.warn  .chip { background: var(--ink); color: var(--warn); }
-.entry .txt { flex: 1; min-width: 0; padding: 10px 14px 10px 0; display: flex; gap: 12px; }
-.entry .msg { flex: 1; font: 12px/1.5 var(--mono); color: var(--ink2); word-break: break-word; user-select: text; }
+.entry.warn  .chip { background: #FFE3A8; color: #7A4D00; }
+.entry .txt { flex: 1; min-width: 0; display: flex; gap: 12px; }
+.entry .msg { flex: 1; font: 12px/1.5 var(--mono); color: var(--ink); word-break: break-word; user-select: text; }
 .entry .time { font: 11px var(--mono); color: var(--muted); flex-shrink: 0; }
 #logs-list[data-filter="error"] .entry.warn,
 #logs-list[data-filter="warn"]  .entry.error { display: none; }
-.empty { padding: 22px; background: var(--card); font-size: 13px; color: var(--ink2); }
+.empty { padding: 18px 20px; background: var(--card); border-radius: 18px; font-size: 13px; color: var(--ink2); }
 
-/* ── Canciones ─────────────────────────────────────────────────────────── */
-.art-songs { right: 0; bottom: 0; width: 46%; max-width: 560px; }
-#tab-songs .body { max-width: 680px; }
-.search { display: flex; }
-.search label {
-  flex: 1; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; background: var(--card);
-}
-.search svg { width: 16px; height: 16px; flex-shrink: 0; }
-#search-input { flex: 1; min-width: 0; border: 0; background: transparent; font: 14px 'Segoe UI', sans-serif; color: var(--ink); outline: none; user-select: text; }
-#search-btn { height: 46px; padding: 0 22px; background: var(--ink); color: #F3F4F6; font-size: 12px; font-weight: 700; letter-spacing: .14em; }
-#search-status { font-size: 11px; color: var(--muted); margin-top: -14px; }
+/* ── Music ─────────────────────────────────────────────────────────────── */
+.art-songs { right: 20px; height: min(92%, 720px); }
+#tab-songs .body { padding-right: 250px; }
+#queue-list .q-by { display: none; }
+.songs-cols { flex: 1; min-height: 0; display: flex; gap: 18px; }
+.songs-main { width: 430px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; }
+.songs-side { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.search { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 24px; padding: 6px 6px 6px 16px; box-shadow: var(--shadow); }
+.search label { flex: 1; display: flex; min-width: 0; }
+#search-input { flex: 1; min-width: 0; border: 0; background: transparent; font: 13px 'Poppins', sans-serif; color: var(--ink); outline: none; user-select: text; }
+#search-btn { height: 36px; padding: 0 18px; border-radius: 18px; background: var(--acc); color: #fff; font: 600 12px 'Poppins', sans-serif; }
+#search-status { font-size: 11px; color: #fff; text-shadow: 0 1px 6px rgba(58,29,33,.45); padding-left: 10px; }
 .np-card {
-  position: relative; background: var(--ink); color: #F3F4F6; padding: 18px 20px;
-  display: flex; flex-direction: column; gap: 14px; flex-shrink: 0;
+  position: relative; background: var(--dark); color: #fff; padding: 20px 22px; border-radius: 28px;
+  display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow);
 }
-.np-card::before { content: ''; position: absolute; top: 0; left: 0; width: 120px; height: 3px; background: var(--acc); }
 .np-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.np-top .tag { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: var(--acc); }
-#np-req { font-size: 11px; color: #9CA3AF; }
-.np-main { display: flex; gap: 14px; align-items: center; min-width: 0; }
-#np-thumb { width: 72px; height: 54px; object-fit: cover; background: #2E2E38; flex-shrink: 0; }
-#np-title { font-family: var(--display); font-stretch: 85%; font-size: 24px; font-weight: 600; line-height: 1.15;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-#np-meta { font-size: 13px; color: #9CA3AF; margin-top: 2px; }
-#np-segs { display: flex; gap: 3px; }
-#np-segs span { flex: 1; height: 8px; background: linear-gradient(90deg, var(--acc) var(--part, 0%), #2E2E38 var(--part, 0%)); transition: background-color .25s; }
+.np-top .tag { font: 700 10px var(--mono); letter-spacing: .12em; color: #FF8A78; }
+#np-req { font-size: 11px; color: rgba(255,255,255,.6); }
+.np-main { display: flex; gap: 16px; align-items: center; min-width: 0; }
+#np-thumb { width: 96px; height: 96px; object-fit: cover; background: #5A2A30; border-radius: 20px; flex-shrink: 0; box-shadow: 6px 6px 0 var(--acc); transition: opacity .3s; }
+#np-title { font: 700 22px/1.15 var(--round); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#np-meta { font-size: 12px; color: rgba(255,255,255,.65); margin-top: 4px; }
+/* Waveform: one bar per segment, red up to the position */
+#np-segs { display: flex; gap: 2px; align-items: center; height: 40px; }
+#np-segs span {
+  flex: 1; height: 40%; border-radius: 2px;
+  background: linear-gradient(0deg, var(--acc) var(--part, 0%), rgba(255,255,255,.28) var(--part, 0%));
+}
 #np-segs span.on { background: var(--acc); }
-.np-ctrl { display: flex; gap: 6px; align-items: center; }
-.ctl { width: 44px; height: 44px; background: #2E2E38; color: #F3F4F6; font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+#np-segs span.on.ghost { background: #FF8A78; }
+#np-segs span:nth-child(7n+1) { height: 55%; } #np-segs span:nth-child(7n+2) { height: 85%; }
+#np-segs span:nth-child(7n+3) { height: 45%; } #np-segs span:nth-child(7n+4) { height: 100%; }
+#np-segs span:nth-child(7n+5) { height: 65%; } #np-segs span:nth-child(7n+6) { height: 30%; }
+#np-segs span:nth-child(11n+3) { height: 75%; } #np-segs span:nth-child(13n+5) { height: 92%; }
+#np-segs.seekable { cursor: pointer; }
+#np-segs.seekable:hover span:not(.on) { background: rgba(255,255,255,.4); }
+.np-ctrl { display: flex; gap: 8px; align-items: center; }
+.ctl { width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font: 700 14px var(--round); display: grid; place-items: center; }
 .ctl svg { width: 16px; height: 16px; }
-.ctl.primary { background: #F3F4F6; color: var(--ink); }
-.ctl.danger { background: var(--acc); color: #fff; }
-.ctl.wide { width: auto; padding: 0 14px; font-size: 11px; letter-spacing: .12em; }
-.ctl.wide.on { background: var(--acc); color: #fff; }
-#np-time { font: 12px var(--mono); color: #9CA3AF; margin-left: auto; }
-.np-card.idle .np-main, .np-card.idle #np-segs, .np-card.idle .np-ctrl { display: none; }
-.np-idle { display: none; font-size: 13px; color: #9CA3AF; }
+.ctl.primary { width: 54px; height: 54px; background: var(--acc); font-size: 16px; }
+.ctl.danger:not(:disabled):hover { background: var(--acc-d); }
+.ctl.wide { width: auto; white-space: nowrap; padding: 0 12px; border-radius: 21px; font: 600 11px 'Poppins', sans-serif; }
+.ctl.wide.on { background: var(--acc); }
+#np-time { white-space: nowrap; font: 11px var(--mono); color: rgba(255,255,255,.65); margin-left: auto; }
+.np-card.idle .np-main, .np-card.idle #np-segs, .np-card.idle .np-ctrl, .np-card.idle .np-ctrl2 { display: none; }
+.np-idle { display: none; font-size: 13px; color: rgba(255,255,255,.7); }
 .np-card.idle .np-idle { display: block; }
-.queue { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.queue-head { display: flex; align-items: center; gap: 10px; }
-#queue-count { font-size: 11px; color: var(--muted); }
-#queue-meta { font-size: 11px; font-weight: 600; letter-spacing: .1em; margin-left: auto; }
-#queue-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
-.q-row { display: flex; gap: 14px; align-items: center; min-height: 40px; padding: 0 14px; background: var(--card); flex-shrink: 0; }
-.q-num { font: 700 11px var(--mono); color: var(--acc); }
-.q-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.q-by { font-size: 11px; color: var(--muted); max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.q-dur { font: 11px var(--mono); color: var(--ink2); width: 40px; text-align: right; }
-/* Controles extra de Canciones: volumen, filtro, seek, cola */
-.np-card { gap: 12px; }
 .np-ctrl2 { display: flex; gap: 10px; align-items: center; }
-.mini { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: #9CA3AF; }
-#vol-val { font: 12px var(--mono); color: #F3F4F6; width: 48px; }
-#vol { -webkit-appearance: none; appearance: none; width: 180px; height: 8px; background: #2E2E38; outline: none; cursor: pointer; }
-#vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 18px; background: var(--acc); border: 0; }
+.mini { font: 700 10px var(--mono); letter-spacing: .1em; color: rgba(255,255,255,.6); }
+#vol-val { font: 12px var(--mono); color: #fff; width: 48px; }
+#vol { -webkit-appearance: none; appearance: none; width: 150px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); outline: none; cursor: pointer; }
+#vol::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--acc); }
 #vol:disabled { opacity: .45; cursor: default; }
 .seg-select {
-  height: 32px; padding: 0 10px; border: 0; background: #2E2E38; color: #F3F4F6; cursor: pointer;
-  font: 700 11px 'Segoe UI', sans-serif; letter-spacing: .1em; text-transform: uppercase; outline: none;
+  height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(255,255,255,.14); color: #fff; cursor: pointer;
+  font: 600 11px 'Poppins', sans-serif; outline: none;
 }
-.seg-select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .seg-select:disabled { opacity: .45; cursor: default; }
-.seg-select.light { height: 40px; background: var(--card); color: var(--ink); font: 13px var(--mono); text-transform: none; letter-spacing: 0; }
-.seg-select option { background: var(--card); color: var(--ink); }
-.np-card.idle .np-ctrl2 { display: none; }
-#np-segs.seekable { cursor: pointer; padding: 5px 0; margin: -5px 0; }
-#np-segs.seekable:hover span:not(.on) { background: #3F3F48; }
-#np-segs span.on.ghost { background: #F07A68; }
-.mini-seg .seg { height: 28px; min-width: 0; padding: 0 12px; }
-.q-clear { height: 28px; padding: 0 10px; background: var(--track); color: var(--ink2); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+.seg-select.light { height: 40px; border-radius: 14px; background: rgba(58,29,33,.06); color: var(--ink); font: 12px var(--mono); }
+.seg-select option { background: #fff; color: var(--ink); }
+.queue { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.queue-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mini-seg .seg { height: 30px; padding: 0 12px; background: rgba(58,29,33,.06); }
+.mini-seg .seg.active { background: var(--acc); }
+#queue-count { font-size: 11px; color: var(--muted); }
+#queue-meta { font: 700 11px var(--mono); color: var(--acc); margin-left: auto; }
+.q-clear { height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(58,29,33,.06); color: var(--ink2); font: 600 11px 'Poppins', sans-serif; }
 .q-clear:not(:disabled):hover { background: var(--acc); color: #fff; }
+#queue-list, #history-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+#history-list[hidden], #queue-list[hidden] { display: none; }
+.queue .empty { background: rgba(58,29,33,.05); }
+.q-row { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 14px; background: rgba(58,29,33,.05); flex-shrink: 0; }
+.q-num { width: 24px; height: 24px; border-radius: 50%; background: var(--acc); color: #fff; font: 700 11px var(--mono); display: grid; place-items: center; flex-shrink: 0; }
+.q-title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-by { font-size: 11px; color: var(--muted); max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-dur { font: 11px var(--mono); color: var(--ink2); width: 40px; text-align: right; }
 .q-btns { display: flex; gap: 3px; flex-shrink: 0; }
-.q-btn { width: 24px; height: 24px; background: var(--track); color: var(--ink2); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
-.q-btn:not(:disabled):hover { background: var(--ink); color: #F3F4F6; }
+.q-btn { width: 24px; height: 24px; border-radius: 50%; background: rgba(58,29,33,.08); color: var(--ink2); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.q-btn:not(:disabled):hover { background: #2A1518; color: #fff; }
 .q-btn.x:not(:disabled):hover, .q-btn.play:not(:disabled):hover { background: var(--acc); color: #fff; }
-.q-ago { font: 700 10px var(--mono); color: var(--acc); width: 52px; flex-shrink: 0; }
-#history-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
-#history-list[hidden] , #queue-list[hidden] { display: none; }
-/* Pantallas bajas: el título de Canciones encoge para que quepa la cola */
-#tab-songs .body { overflow-y: auto; }
-#tab-songs .body > * { flex-shrink: 0; }
-#tab-songs .queue { flex: 1 0 150px; }
-@media (max-height: 760px) {
-  #tab-songs .body, #tab-alerts .body, #tab-health .body { gap: 12px; padding-top: 20px; }
-  #tab-songs .title, #tab-alerts .title, #tab-health .title { font-size: 54px; }
-  #tab-songs #search-status { margin-top: -6px; }
-  #tab-songs .search label, #search-btn { height: 40px; }
-  #tab-songs .np-card { padding: 14px 18px; gap: 10px; }
-  #tab-songs .ctl { width: 38px; height: 38px; }
-  #tab-songs .ctl.wide { width: auto; }
-}
+.q-ago { font: 700 10px var(--mono); color: var(--acc); width: 56px; flex-shrink: 0; }
 
-/* ── Avisos ────────────────────────────────────────────────────────────── */
-.al-cols { flex: 1; min-height: 0; display: flex; gap: 36px; align-items: stretch; }
-.al-list { flex: 1; min-width: 0; max-width: 620px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 6px; }
+/* ── Alerts ────────────────────────────────────────────────────────────── */
+.art-alerts { right: -10px; height: min(92%, 720px); }
+#tab-alerts .body { padding-right: 250px; }
+.al-cols { flex: 1; min-height: 0; display: flex; gap: 18px; align-items: stretch; }
+.al-list { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 6px; }
 .al-list > * { flex-shrink: 0; }
-.al-side { width: 310px; flex-shrink: 0; overflow-y: auto; gap: 10px; background: var(--bg); padding: 0 0 4px; align-self: flex-start; max-height: 100%; }
+.al-list .label { color: #fff; text-shadow: 0 1px 6px rgba(58,29,33,.45); font-size: 15px; }
+.al-side { width: 270px; flex-shrink: 0; overflow-y: auto; gap: 10px; padding: 16px; align-self: flex-start; max-height: 100%; }
+.al-free { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .al-free .empty { grid-column: 1 / -1; }
-.al-free { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 6px; }
-.game {
-  position: relative; display: flex; flex-direction: column; text-align: left;
-  background: var(--ink); color: #F3F4F6; min-width: 0;
-}
-.game::before { content: ''; position: absolute; top: 0; left: 0; width: 60px; height: 3px; background: var(--acc); z-index: 1; }
-.game img { width: 100%; height: 82px; object-fit: cover; background: #2E2E38; display: block; }
-.game .g-noimg { height: 82px; background: #2E2E38; display: grid; place-items: center; font: 900 26px var(--jp); color: #3F3F48; }
-.game .g-txt { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.game .g-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game .g-meta { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: #9CA3AF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game .g-meta b { color: var(--acc); font-weight: 700; }
-.game:hover .g-title { color: #F07A68; }
-.al-deals { display: flex; flex-direction: column; gap: 4px; }
-.deal { display: flex; gap: 12px; align-items: center; min-height: 40px; padding: 0 14px 0 0; background: var(--card); text-align: left; }
-.deal:hover .d-title { color: var(--acc-d); }
-.d-chip { width: 58px; align-self: stretch; flex-shrink: 0; display: grid; place-items: center; background: var(--acc); color: #fff; font: 700 12px var(--mono); }
-.d-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.d-store { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--muted); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
-.d-price { font: 700 12px var(--mono); color: var(--ink); white-space: nowrap; }
+.game { position: relative; display: flex; flex-direction: column; text-align: left; background: var(--card); color: var(--ink); min-width: 0; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
+.game img { width: 100%; height: 84px; object-fit: cover; background: #E7C9C8; display: block; }
+.game .g-noimg { height: 84px; background: #E7C9C8; display: grid; place-items: center; font: 900 26px var(--jp); color: #fff; }
+.game .g-txt { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.game .g-title { font: 700 13px var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .g-meta { font: 600 10px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .g-meta b { color: var(--acc); }
+.game:hover .g-title { color: var(--acc); }
+.al-deals { display: flex; flex-direction: column; gap: 6px; }
+.deal { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 0 14px 0 8px; background: var(--card); border-radius: 18px; text-align: left; }
+.deal:hover .d-title { color: var(--acc); }
+.d-chip { padding: 4px 8px; flex-shrink: 0; border-radius: 12px; background: var(--acc); color: #fff; font: 700 11px var(--mono); }
+.d-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-store { font: 600 10px var(--mono); color: var(--muted); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.d-price { font: 700 13px var(--round); color: var(--acc); white-space: nowrap; }
 .d-old { font: 11px var(--mono); color: var(--muted); text-decoration: line-through; white-space: nowrap; }
-.al-when { display: flex; gap: 18px; align-items: center; min-height: 40px; background: var(--card); padding: 0 14px; font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
-.al-when b { color: var(--ink); font-size: 12px; letter-spacing: .02em; margin-left: 4px; white-space: nowrap; }
+.al-when { display: flex; gap: 14px; align-items: center; font: 600 10px var(--mono); color: var(--muted); }
+.al-when b { color: var(--ink); font: 700 13px var(--round); margin-left: 4px; white-space: nowrap; }
 .al-when span { white-space: nowrap; }
-#al-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
-#al-status.err { color: var(--acc-d); font-weight: 600; }
-#al-status.ok  { color: var(--ok); font-weight: 600; }
 
-/* ── Salud ─────────────────────────────────────────────────────────────── */
-#tab-health .body { overflow-y: auto; }
+/* ── Health ────────────────────────────────────────────────────────────── */
+.art-health { height: min(90%, 700px); right: 30px; }
+#tab-health .body { overflow-y: auto; padding-right: 290px; }
 #tab-health .body > * { flex-shrink: 0; }
-.hl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-width: 860px; }
-.hl-row { display: flex; gap: 14px; align-items: center; min-height: 52px; background: var(--card); padding-right: 12px; }
-.hl-row .chip {
-  width: 64px; align-self: stretch; flex-shrink: 0; display: grid; place-items: center;
-  font-size: 10px; font-weight: 700; letter-spacing: .12em;
-}
-.hl-row.ok   .chip { background: var(--ink); color: #4CC38A; }
-.hl-row.warn .chip { background: var(--ink); color: var(--warn); }
+.hl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hl-row { display: flex; gap: 12px; align-items: center; min-height: 56px; background: var(--card); border-radius: 18px; padding: 8px 12px; }
+.hl-row .chip { flex-shrink: 0; padding: 4px 10px; border-radius: 12px; font: 700 10px var(--mono); }
+.hl-row.ok   .chip { background: #D7F2E3; color: #1E7A4C; }
+.hl-row.warn .chip { background: #FFE3A8; color: #7A4D00; }
 .hl-row.err  .chip { background: var(--acc); color: #fff; }
-.hl-row.off  .chip { background: var(--track); color: var(--muted); }
+.hl-row.off  .chip { background: rgba(58,29,33,.08); color: var(--muted); }
 .hl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.hl-name { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: var(--muted); }
-.hl-val { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hl-row .btn-dark { height: 32px; padding: 0 12px; font-size: 10px; flex-shrink: 0; }
-#ytdlp-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
-#ytdlp-status.err { color: var(--acc-d); font-weight: 600; }
-#ytdlp-status.ok  { color: var(--ok); font-weight: 600; }
+.hl-name { font: 600 10px var(--mono); letter-spacing: .08em; color: var(--muted); }
+.hl-val { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-row .btn-dark { height: 32px; padding: 0 12px; font-size: 11px; flex-shrink: 0; }
+#ytdlp-status, #al-status, #set-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
+#ytdlp-status { color: #fff; text-shadow: 0 1px 6px rgba(58,29,33,.45); }
+#ytdlp-status.err, #al-status.err, #set-status.err { color: var(--acc-d); font-weight: 600; }
+#ytdlp-status.ok, #al-status.ok, #set-status.ok { color: var(--ok); font-weight: 600; }
+#ytdlp-status.err, #ytdlp-status.ok { background: var(--card); padding: 8px 14px; border-radius: 14px; text-shadow: none; align-self: flex-start; }
 
-/* Barra de título estrecha: los contadores sin etiqueta y pestañas más juntas */
-@media (max-width: 1240px) {
-  #titlebar { gap: 10px; padding: 0 20px; }
-  nav { margin-left: 4px; }
-  .tab { padding: 0 9px; letter-spacing: .08em; }
-  .counter small { display: none; }
-}
-/* ── Ajustes ───────────────────────────────────────────────────────────── */
-.sq-btn.active { background: var(--ink); color: #F3F4F6; }
-.art-settings { right: 0; bottom: 0; height: 86%; max-height: 640px; opacity: .9; }
-#tab-settings .body { overflow-y: auto; }
-#tab-settings .body > *, .col > * { flex-shrink: 0; }
-.cols { display: flex; gap: 48px; flex-wrap: wrap; align-items: flex-start; }
-.col { display: flex; flex-direction: column; gap: 12px; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
-.field small { font-weight: 400; letter-spacing: 0; color: var(--muted); font-size: 11px; }
+/* ── Settings ──────────────────────────────────────────────────────────── */
+.art-settings { right: 10px; height: min(90%, 700px); }
+#tab-settings .body { overflow-y: auto; padding-right: 260px; }
+#tab-settings .body > * { flex-shrink: 0; }
+.cols { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 10px; }
+.col.card { padding: 18px 20px; }
+.col > * { flex-shrink: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font: 600 10px var(--mono); letter-spacing: .08em; color: var(--ink2); }
+.field small { font: 400 11px 'Poppins', sans-serif; letter-spacing: 0; color: var(--muted); }
 .inp {
-  height: 40px; border: 0; background: var(--card); padding: 0 12px; color: var(--ink);
-  font: 13px var(--mono); user-select: text; width: 100%;
+  height: 40px; border: 0; border-radius: 14px; background: rgba(58,29,33,.06); padding: 0 12px; color: var(--ink);
+  font: 12px var(--mono); user-select: text; width: 100%;
 }
-.inp:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+.inp:focus { outline: 2px solid var(--acc); outline-offset: -2px; }
 .inp.bad { outline: 2px solid var(--acc); outline-offset: -2px; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.unit { display: flex; align-items: center; background: var(--card); }
+.unit { display: flex; align-items: center; background: rgba(58,29,33,.06); border-radius: 14px; }
 .unit .inp { background: transparent; }
-.unit span { padding-right: 12px; font: 12px 'Segoe UI', sans-serif; color: var(--muted); letter-spacing: 0; }
-.row { display: flex; gap: 6px; flex-wrap: wrap; }
-.btn-acc { height: 40px; padding: 0 18px; background: var(--acc); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
-.btn-dark, .btn-light { height: 40px; }
+.unit span { padding-right: 12px; font: 12px 'Poppins', sans-serif; color: var(--muted); letter-spacing: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-light.in-card, .col.card .btn-light { background: rgba(58,29,33,.06); }
 .opt {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  min-height: 44px; padding: 0 14px; background: var(--card); font-size: 13px; font-weight: 600; text-align: left;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 6px 4px;
+  font-size: 13px; font-weight: 600; text-align: left; border-radius: 14px;
 }
 .opt small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
-.opt .pill { font-size: 10px; font-weight: 700; letter-spacing: .1em; padding: 4px 10px; background: var(--track); color: var(--ink2); flex-shrink: 0; }
-.opt[aria-pressed="true"] .pill { background: var(--ink); color: #F3F4F6; }
-#set-status { font-size: 12px; color: var(--ink2); min-height: 16px; }
-#set-status.err { color: var(--acc-d); font-weight: 600; }
-#set-status.ok  { color: var(--ok); font-weight: 600; }
-.wizard { background: var(--ink); color: #F3F4F6; padding: 16px 18px; display: none; flex-direction: column; gap: 8px; position: relative; }
+/* the pill is drawn as a switch */
+.opt .pill { position: relative; width: 40px; height: 22px; border-radius: 11px; background: rgba(58,29,33,.15); flex-shrink: 0; font-size: 0; transition: background .2s; }
+.opt .pill::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
+.opt[aria-pressed="true"] .pill { background: var(--acc); }
+.opt[aria-pressed="true"] .pill::after { left: 21px; }
+.wizard { background: var(--dark); color: #fff; padding: 16px 18px; border-radius: 20px; display: none; flex-direction: column; gap: 8px; }
 .wizard.show { display: flex; }
-.wizard::before { content: ''; position: absolute; top: 0; left: 0; width: 120px; height: 3px; background: var(--acc); }
-.wizard .tag { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: var(--acc); }
-.wizard ol { padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: #D7D7DC; }
+.wizard .tag { font: 700 10px var(--mono); letter-spacing: .12em; color: #FF8A78; }
+.wizard ol { padding-left: 18px; font-size: 12px; line-height: 1.7; color: rgba(255,255,255,.85); }
 .wizard b { color: #fff; }
 
-
-/* ── Bienvenida (primera vez que se abre) ─────────────────────────────── */
-#welcome {
-  position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow: hidden;
-  display: none; animation: panel-in .4s ease both;
-}
+/* ── Welcome (first launch) ───────────────────────────────────────────── */
+#welcome { position: fixed; inset: 0; z-index: 80; overflow: hidden; display: none; animation: panel-in .4s ease both; }
+#welcome::before { content: ''; position: absolute; inset: 30px; border-radius: 40px; background: var(--glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border: 1px solid var(--line); }
 #welcome.show { display: block; }
 #welcome.out { animation: splash-out .35s ease forwards; }
-#welcome .art { right: 0; bottom: 0; height: 96%; max-height: 780px; animation: art-in .7s cubic-bezier(.2,.8,.2,1) both; }
-#welcome .w-wm { position: absolute; right: -10px; top: 40px; font: 700 220px/.82 var(--display); font-stretch: 75%; color: var(--wm); letter-spacing: -6px; pointer-events: none; }
-#welcome .w-body { position: relative; z-index: 1; max-width: 560px; padding: 90px 64px; display: flex; flex-direction: column; gap: 18px; }
-#welcome .w-step { display: none; flex-direction: column; gap: 16px; }
+#welcome .art { right: 80px; bottom: 0; height: 94%; animation: art-in .7s cubic-bezier(.2,.8,.2,1) both; }
+#welcome .w-body { position: relative; z-index: 3; max-width: 560px; margin: 70px 0 0 70px; padding: 30px 34px; display: flex; flex-direction: column; gap: 18px; background: var(--card); border-radius: 30px; box-shadow: var(--shadow); }
+#welcome .w-step { display: none; flex-direction: column; gap: 14px; }
 #welcome .w-step.active { display: flex; animation: panel-in .35s cubic-bezier(.2,.8,.2,1) both; }
-#welcome .w-kicker { font-size: 11px; font-weight: 700; letter-spacing: .2em; color: var(--acc); }
-#welcome h1 { font: 700 76px/.9 var(--display); font-stretch: 75%; margin: 0; letter-spacing: -2px; }
-#welcome h2 { font: 700 40px/1 var(--display); font-stretch: 75%; margin: 0; }
-#welcome p { font-size: 14px; line-height: 1.6; color: var(--ink2); margin: 0; }
+#welcome .w-kicker { font: 700 11px var(--mono); letter-spacing: .14em; color: var(--acc); }
+#welcome h1 { font: 700 52px/1 var(--mono); letter-spacing: .01em; }
+#welcome h2 { font: 700 32px/1.1 var(--round); }
+#welcome p { font-size: 14px; line-height: 1.6; color: var(--ink2); }
 #welcome .w-dots { display: flex; gap: 6px; }
-#welcome .w-dots span { width: 26px; height: 5px; background: var(--track); transition: background .3s; }
+#welcome .w-dots span { width: 26px; height: 6px; border-radius: 3px; background: rgba(58,29,33,.12); transition: background .3s; }
 #welcome .w-dots span.on { background: var(--acc); }
 #welcome .w-row { display: flex; gap: 8px; align-items: center; }
 #welcome .w-row .inp { flex: 1; }
-#welcome .w-check { font-size: 12px; font-weight: 700; letter-spacing: .08em; min-height: 16px; }
-#welcome .w-check.ok { color: #2F7D4F; } #welcome .w-check.err { color: var(--acc); }
-#welcome .w-actions { display: flex; gap: 8px; margin-top: 8px; }
-#welcome .btn-go { height: 44px; padding: 0 26px; background: var(--acc); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+#welcome .w-check { font-size: 12px; font-weight: 700; min-height: 16px; }
+#welcome .w-check.ok { color: var(--ok); } #welcome .w-check.err { color: var(--acc); }
+#welcome .w-actions { display: flex; gap: 8px; margin-top: 6px; }
+#welcome .btn-light { background: rgba(58,29,33,.06); }
+#welcome .btn-go { height: 44px; padding: 0 26px; border-radius: 22px; background: var(--acc); color: #fff; font: 600 14px 'Poppins', sans-serif; }
 #welcome .btn-go:hover { background: var(--acc-d); }
 #welcome .w-token[hidden] { display: none; }
+#welcome .opt { background: rgba(58,29,33,.04); padding: 8px 14px; }
 
-/* ── Animaciones ───────────────────────────────────────────────────────── */
-@keyframes panel-in { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: none; } }
-@keyframes art-in   { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
+/* ── Motion ────────────────────────────────────────────────────────────── */
+@keyframes panel-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes art-in   { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 @keyframes row-in   { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes online   { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
-@keyframes busy     { 0% { background-position: 0 0; } 100% { background-position: 40px 0; } }
+@keyframes online   { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 @keyframes splash-bar  { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes splash-name { from { opacity: 0; letter-spacing: 30px; } to { opacity: 1; letter-spacing: -2px; } }
+@keyframes splash-name { from { opacity: 0; letter-spacing: 30px; } to { opacity: 1; letter-spacing: 2px; } }
 @keyframes splash-out  { to { opacity: 0; visibility: hidden; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes wave { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.6); } }
 
-.panel.active > .body, .panel.active > .hints { animation: panel-in .28s cubic-bezier(.2,.8,.2,1) both; }
-.panel.active > .hints { animation-delay: .06s; }
-.panel.active > .art { animation: art-in .5s cubic-bezier(.2,.8,.2,1) both; }
-.panel.active > .wm { animation: panel-in .45s ease both; animation-delay: .05s; }
+.panel.active > .body { animation: panel-in .3s cubic-bezier(.2,.8,.2,1) both; }
+.panel.active > .hints { animation: panel-in .3s cubic-bezier(.2,.8,.2,1) .06s both; }
+.panel.active > .art { animation: art-in .55s cubic-bezier(.2,.8,.2,1) both; }
 .q-row { animation: row-in .22s ease both; }
 .q-row:nth-child(2) { animation-delay: .03s; } .q-row:nth-child(3) { animation-delay: .06s; }
-.q-row:nth-child(4) { animation-delay: .09s; } .q-row:nth-child(5) { animation-delay: .12s; }
-.q-row:nth-child(n+6) { animation-delay: .15s; }
+.q-row:nth-child(4) { animation-delay: .09s; } .q-row:nth-child(n+5) { animation-delay: .12s; }
+button { transition: background-color .15s, color .15s, transform .08s, filter .15s; }
+button:not(:disabled):active { transform: scale(.96); }
+#np-card:not(.idle).playing #np-segs span { animation: wave 1.4s ease-in-out infinite; transform-origin: center; }
+#np-card.playing #np-segs span:nth-child(3n) { animation-delay: .2s; }
+#np-card.playing #np-segs span:nth-child(3n+1) { animation-delay: .45s; }
 
-button { transition: background-color .15s, color .15s, transform .08s; }
-button:not(:disabled):active { transform: translateY(1px) scale(.97); }
-.tab { transition: background-color .18s, color .18s; }
-.stat .fill { transition: width .6s cubic-bezier(.2,.8,.2,1); }
-#power .pbar { transition: background .3s; }
-#power.on .pbar.lit { animation: online 2.4s ease-in-out infinite; }
-#power.on .pbar.lit:nth-child(2) { animation-delay: .2s; }
-#power.on .pbar.lit:nth-child(3) { animation-delay: .4s; }
-#power.busy .pbar.lit {
-  background: repeating-linear-gradient(90deg, var(--acc) 0 10px, var(--acc-d, #AD2128) 10px 20px);
-  background-size: 40px 100%; animation: busy .6s linear infinite;
-}
-#np-thumb { transition: opacity .3s; }
-
-/* Pantalla de entrada (1 s al abrir) */
 #splash {
-  position: fixed; inset: 0; z-index: 100; background: var(--bg);
+  position: fixed; inset: 0; z-index: 100;
+  background: radial-gradient(circle at 30% 30%, #F5B4B0, transparent 50%), linear-gradient(135deg, #D98580, #B9575E);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   animation: splash-out .35s ease 1.05s forwards; pointer-events: none;
 }
-#splash .s-name {
-  font-family: var(--display); font-stretch: 75%; font-weight: 700; font-size: 84px; line-height: .9; color: var(--ink);
-  animation: splash-name .7s cubic-bezier(.2,.8,.2,1) both;
-}
+#splash .s-name { font: 700 84px/.9 var(--mono); color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; animation: splash-name .7s cubic-bezier(.2,.8,.2,1) both; }
 #splash .s-name span { color: var(--acc); }
-#splash .s-bar { width: 220px; height: 6px; background: var(--acc); transform-origin: left; animation: splash-bar .8s cubic-bezier(.2,.8,.2,1) .15s both; }
-#splash .s-jp { font: 900 16px var(--jp); letter-spacing: .3em; color: var(--ink2); animation: row-in .5s ease .35s both; }
+#splash .s-bar { width: 220px; height: 6px; border-radius: 3px; background: #fff; transform-origin: left; animation: splash-bar .8s cubic-bezier(.2,.8,.2,1) .15s both; }
+#splash .s-jp { font: 900 16px var(--jp); letter-spacing: .3em; color: #fff; animation: row-in .5s ease .35s both; }
 
-/* Aviso flotante */
 #toast {
-  position: fixed; right: 24px; bottom: 24px; z-index: 90; background: var(--ink); color: #F3F4F6;
-  padding: 10px 16px; font-size: 12px; font-weight: 700; letter-spacing: .1em; border-left: 4px solid var(--acc);
+  position: fixed; right: 40px; bottom: 100px; z-index: 90; background: var(--dark); color: #fff;
+  padding: 12px 18px; border-radius: 18px; font: 600 12px 'Poppins', sans-serif; box-shadow: var(--shadow);
   display: none;
 }
 #toast.show { display: block; animation: toast-in .25s ease both; }
 
+/* Narrow or short windows: Ayame steps back, content keeps its room */
+@media (max-width: 1180px) {
+  .art { opacity: .35; }
+  #tab-runtime .body, #tab-logs .body, #tab-songs .body, #tab-alerts .body, #tab-health .body, #tab-settings .body { padding-right: 40px; }
+  .vjp { display: none; }
+}
+@media (max-height: 720px) {
+  .title { font-size: 42px; }
+  .body { gap: 12px; padding-top: 22px; }
+  .clock #home-clock { font-size: 56px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   #splash { display: none; }
@@ -529,341 +505,314 @@ button:not(:disabled):active { transform: translateY(1px) scale(.97); }
 </style>
 </head>
 <body>
+<img class="wall" src="art/wall.jpg" alt=""/>
+<div class="wall-tint" aria-hidden="true"></div>
+<div id="dragbar" aria-hidden="true"></div>
 <div id="splash" aria-hidden="true"><div class="s-name">AYA<span>ME</span></div><div class="s-bar"></div><div class="s-jp">余だよ！</div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="welcome" aria-label="Bienvenida">
-  <div class="w-wm" aria-hidden="true">鬼</div>
-  <img class="art" src="art/home.jpg" alt=""/>
+<div id="welcome" aria-label="Welcome">
+  <img class="art" src="art/ayame-kimono-negro.png" alt=""/>
   <div class="w-body">
     <div class="w-dots" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
 
     <section class="w-step active" data-step="0">
-      <span class="w-kicker">余だよ！ · BIENVENIDO</span>
+      <span class="w-kicker">余だよ！ · WELCOME</span>
       <h1>KONNAKIRI,<br/>NINGEN-SAMA.</h1>
-      <p>Soy Ayame, la oni que pone música en tus canales de voz y te avisa de juegos gratis. Vamos a dejarlo todo listo en un momento.</p>
-      <div class="w-actions"><button class="btn-go" id="w-start">EMPEZAR</button></div>
+      <p>I'm Ayame, the oni who plays music in your voice channels and tells you about free games. Let's get everything ready in a moment.</p>
+      <div class="w-actions"><button class="btn-go" id="w-start">Let's go</button></div>
     </section>
 
     <section class="w-step" data-step="1">
-      <span class="w-kicker">PASO 1 · EL BOT</span>
-      <h2>¿DÓNDE VIVE EL BOT?</h2>
-      <p>La carpeta donde está el bot de Ayame (la que tiene <b>package.json</b> y <b>.env</b>).</p>
-      <div class="w-row"><input class="inp" id="w-dir" spellcheck="false"/><button class="btn-dark" id="w-check">COMPROBAR</button></div>
+      <span class="w-kicker">STEP 1 · THE BOT</span>
+      <h2>Where does the bot live?</h2>
+      <p>The folder with Ayame's bot (the one with <b>package.json</b> and <b>.env</b>).</p>
+      <div class="w-row"><input class="inp" id="w-dir" spellcheck="false"/><button class="btn-dark" id="w-check">Check</button></div>
       <div class="w-check" id="w-check-text"></div>
       <div class="w-token" id="w-token-box" hidden>
-        <p>Falta el <b>token de Discord</b>: cópialo en discord.com/developers → tu aplicación → <b>Bot</b> → <b>Reset Token</b>.</p>
-        <input class="inp" id="w-token" type="password" placeholder="Pega aquí el token del bot" autocomplete="off" spellcheck="false"/>
+        <p>The <b>Discord token</b> is missing: copy it from discord.com/developers → your app → <b>Bot</b> → <b>Reset Token</b>.</p>
+        <input class="inp" id="w-token" type="password" placeholder="Paste the bot token here" autocomplete="off" spellcheck="false"/>
       </div>
-      <div class="w-actions"><button class="btn-light" id="w-back1">ATRÁS</button><button class="btn-go" id="w-next1">SIGUIENTE</button></div>
+      <div class="w-actions"><button class="btn-light" id="w-back1">Back</button><button class="btn-go" id="w-next1">Next</button></div>
     </section>
 
     <section class="w-step" data-step="2">
-      <span class="w-kicker">PASO 2 · OPCIONES</span>
-      <h2>¿CÓMO TE GUSTA?</h2>
-      <button class="opt" id="w-autostart" aria-pressed="true"><span>Encender el bot al abrir<small>Ayame se despierta sola</small></span><span class="pill">SÍ</span></button>
-      <button class="opt" id="w-login" aria-pressed="false"><span>Abrir con Windows<small>El launcher arranca al encender el PC</small></span><span class="pill">NO</span></button>
-      <div class="w-actions"><button class="btn-light" id="w-back2">ATRÁS</button><button class="btn-go" id="w-done">¡LISTO!</button></div>
+      <span class="w-kicker">STEP 2 · OPTIONS</span>
+      <h2>How do you like it?</h2>
+      <button class="opt" id="w-autostart" aria-pressed="true"><span>Start the bot on open<small>Ayame wakes up by herself</small></span><span class="pill">ON</span></button>
+      <button class="opt" id="w-login" aria-pressed="false"><span>Open with Windows<small>The launcher starts when the PC turns on</small></span><span class="pill">OFF</span></button>
+      <div class="w-actions"><button class="btn-light" id="w-back2">Back</button><button class="btn-go" id="w-done">Done!</button></div>
     </section>
   </div>
 </div>
 
 <header id="titlebar">
   <div class="logo" aria-hidden="true">鬼</div>
-  <div id="party" aria-label="Servidores con música"></div>
-  <nav aria-label="Secciones">
-    <button class="tab active" data-tab="home">INICIO</button>
-    <button class="tab" data-tab="runtime">CONSOLA</button>
-    <button class="tab" data-tab="logs">LOGS</button>
-    <button class="tab" data-tab="songs">CANCIONES</button>
-    <button class="tab" data-tab="alerts">AVISOS</button>
-    <button class="tab" data-tab="health">SALUD</button>
+  <nav aria-label="Screens">
+    <button class="tab active" data-tab="home" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></button>
+    <button class="tab" data-tab="songs" aria-label="Music" title="Music"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
+    <button class="tab" data-tab="runtime" aria-label="Console" title="Console"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg></button>
+    <button class="tab" data-tab="logs" aria-label="Logs" title="Logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <button class="tab" data-tab="alerts" aria-label="Alerts" title="Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></button>
+    <button class="tab" data-tab="health" aria-label="Health" title="Health"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></button>
   </nav>
   <div class="spacer"></div>
-  <span class="counter" title="Servidores donde está el bot">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
-    <span id="cnt-guilds">—</span> <small>SERVIDORES</small></span>
-  <span class="counter" title="Canciones en esta sesión">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-    <span id="cnt-songs">0</span> <small>CANCIONES</small></span>
-  <button class="sq-btn tab-gear" id="settings-btn" data-tab="settings" aria-label="Ajustes">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-  </button>
+  <div id="party" aria-label="Servers with music"></div>
+  <span class="counter" hidden><span id="cnt-guilds">—</span><span id="cnt-songs">0</span></span>
+  <button class="tab tab-gear" id="settings-btn" data-tab="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
+
+<div id="statuspill" aria-live="polite">
+  <span id="sp-clock">--:--</span>
+  <span class="dot" id="sp-dot"></span>
+  <b id="sp-text">Asleep</b>
+</div>
 
 <main id="content">
 
-  <!-- ── Inicio ─────────────────────────────────────────────────────────── -->
+  <!-- ── Home ───────────────────────────────────────────────────────────── -->
   <section class="panel active" id="tab-home">
-    <div class="wm" style="right: -10px; top: 150px; font-size: 230px" aria-hidden="true">AYAME<br/>NAKIRI</div>
-    <div class="diag" aria-hidden="true"></div>
-    <img class="art art-home" src="art/home.jpg" alt=""/>
+    <div class="vjp" aria-hidden="true">百鬼あやめ</div>
+    <img class="art art-home" src="art/ayame-guino.png" alt=""/>
 
     <div class="body">
-      <div>
-        <div class="eyebrow">あやめ · APP DE DISCORD</div>
-        <div class="kanji">百鬼<span class="acc">.</span></div>
+      <div class="clock">
+        <div id="home-clock">--:--</div>
+        <div id="home-date"></div>
       </div>
 
-      <div class="namerow">
-        <div>
-          <h1 class="title">AYAME</h1>
-          <div class="role">MUSIC DEALER · ONI</div>
+      <div class="card dark status-card">
+        <div class="namerow">
+          <div>
+            <h1 class="title">AYAME</h1>
+            <div class="role">MUSIC DEALER · ONI</div>
+          </div>
+          <button id="power" aria-label="Start the bot">
+            <span class="pbar"></span><span class="pbar"></span><span class="pbar lit"></span>
+            <span id="power-text">Asleep</span>
+          </button>
         </div>
         <div class="stats" id="home-stats"></div>
       </div>
 
-      <div>
-        <p id="home-quote">“待鬼… Ayame está dormida.”</p>
+      <div class="card quote-card">
+        <p id="home-quote">“待鬼… Ayame is asleep.”</p>
         <p id="home-desc"></p>
       </div>
 
-      <div class="selectors">
-        <div>
-          <span class="label">ESTADO</span>
-          <button id="power" aria-label="Iniciar el bot">
-            <span class="pbar"></span><span class="pbar"></span><span class="pbar lit"></span>
-            <span id="power-text">DORMIDA</span>
-          </button>
-        </div>
-        <div>
-          <span class="label">IR A</span>
-          <div class="tiles">
-            <button class="tile" data-go="songs"><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span>MÚSICA</span></button>
-            <button class="tile" data-go="runtime"><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span><span>CONSOLA</span></button>
-            <button class="tile" data-go="logs"><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span><span>LOGS</span></button>
-          </div>
-        </div>
-      </div>
-
       <div class="np-strip" id="home-np">
-        <span class="tag">▶ SONANDO</span>
-        <span id="home-np-title">Nada en cola</span>
+        <span class="tag">♪ NOW PLAYING</span>
+        <span id="home-np-title">Nothing in queue</span>
         <span id="home-np-time"></span>
       </div>
     </div>
 
     <footer class="hints">
-      <button class="hint" data-go="runtime"><span class="key" aria-hidden="true">◻</span>Ver consola</button>
-      <button class="hint" id="restart-btn" disabled><span class="key acc" aria-hidden="true">○</span>Reiniciar bot</button>
-      <span class="spacer"></span>
+      <button class="hint" data-go="songs">Request a song</button>
+      <button class="hint" data-go="runtime">Console</button>
+      <button class="hint" id="restart-btn" disabled>Restart bot</button>
       <span class="hint-text" id="home-res">RAM — · CPU —</span>
-      <button class="hint" id="quit-btn"><span class="key fill" aria-hidden="true">✕</span>Cerrar launcher</button>
+      <button class="hint danger" id="quit-btn">✕ Close launcher</button>
     </footer>
   </section>
 
-  <!-- ── Consola ────────────────────────────────────────────────────────── -->
+  <!-- ── Console ────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-runtime">
-    <div class="wm" style="right: -8px; top: 70px; font-size: 190px" aria-hidden="true">RUNTIME</div>
-    <img class="art art-console" src="art/console.jpg" alt=""/>
+    <img class="art art-console" src="art/ayame-chaqueta-roja.png" alt=""/>
 
     <div class="body">
       <div class="head-row">
         <div class="head">
-          <span class="eyebrow">—02 · SALIDA DEL BOT</span>
-          <h1 class="title">CONSOLA</h1>
+          <h1 class="title">CONSOLE</h1>
           <span class="sub" id="con-sub">NPM START</span>
         </div>
         <div class="stats" id="con-stats"></div>
       </div>
 
       <div class="toolbar">
-        <div>
-          <span class="label">FILTRO</span>
-          <div class="seg-group" id="con-filters">
-            <button class="seg active" data-filter="all">TODO</button>
-            <button class="seg" data-filter="info">INFO</button>
-            <button class="seg" data-filter="music">MÚSICA</button>
-            <button class="seg" data-filter="warn">AVISOS</button>
-          </div>
+        <div class="seg-group" id="con-filters">
+          <button class="seg active" data-filter="all">All</button>
+          <button class="seg" data-filter="info">Info</button>
+          <button class="seg" data-filter="music">Music</button>
+          <button class="seg" data-filter="warn">Warnings</button>
         </div>
         <span class="spacer"></span>
         <button class="btn-light" id="runtime-scroll" aria-pressed="true">AUTO-SCROLL: ON</button>
-        <button class="btn-dark" id="runtime-clear">LIMPIAR</button>
+        <button class="btn-dark" id="runtime-clear">Clear</button>
       </div>
 
-      <div class="console" id="runtime-console" data-filter="all" aria-label="Salida de la consola"></div>
+      <div class="console" id="runtime-console" data-filter="all" aria-label="Console output"></div>
     </div>
 
     <footer class="hints">
-      <button class="hint" id="copy-btn"><span class="key" aria-hidden="true">◻</span><span id="copy-text">Copiar todo</span></button>
-      <span class="spacer"></span>
-      <span class="hint-text" id="runtime-count">0 LÍNEAS</span>
-      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+      <button class="hint" id="copy-btn"><span id="copy-text">Copy all</span></button>
+      <span class="hint-text" id="runtime-count">0 LINES</span>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Back to Home</button>
     </footer>
   </section>
 
   <!-- ── Logs ───────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-logs">
-    <div class="wm" style="right: -6px; top: 120px; font-size: 230px" aria-hidden="true">QUEST<br/>LOG</div>
-    <img class="art art-logs" src="art/logs.jpg" alt=""/>
-    <div class="nope" aria-hidden="true">「No.」 <span>— Ayame, cerrando la persiana</span></div>
+    <img class="art art-logs" src="art/ayame-maid.png" alt=""/>
 
     <div class="body">
       <div class="head">
-        <span class="eyebrow">—03 · ERRORES Y AVISOS</span>
         <h1 class="title">LOGS</h1>
-        <span class="sub" id="logs-sub">0 ENTRADAS EN ESTA SESIÓN</span>
+        <span class="sub" id="logs-sub">0 ENTRIES THIS SESSION</span>
       </div>
 
       <div class="toolbar">
-        <div>
-          <span class="label">NIVEL</span>
-          <div class="seg-group" id="logs-filters">
-            <button class="seg active" data-filter="all">TODO<span class="n" id="lf-all">0</span></button>
-            <button class="seg" data-filter="error">ERROR<span class="n" id="lf-error">0</span></button>
-            <button class="seg" data-filter="warn">AVISO<span class="n" id="lf-warn">0</span></button>
-          </div>
+        <div class="seg-group" id="logs-filters">
+          <button class="seg active" data-filter="all">All<span class="n" id="lf-all">0</span></button>
+          <button class="seg" data-filter="error">Errors<span class="n" id="lf-error">0</span></button>
+          <button class="seg" data-filter="warn">Warnings<span class="n" id="lf-warn">0</span></button>
         </div>
-        <button class="btn-dark" id="logs-clear">LIMPIAR</button>
+        <span class="spacer"></span>
+        <button class="btn-dark" id="logs-clear">Clear</button>
       </div>
 
-      <div id="logs-list" data-filter="all" aria-label="Entradas del log">
-        <div class="empty" id="logs-empty">Nada por aquí. Ayame se está portando bien.</div>
+      <div id="logs-list" data-filter="all" aria-label="Log entries">
+        <div class="empty" id="logs-empty">Nothing here. Ayame is behaving.</div>
       </div>
     </div>
 
     <footer class="hints">
-      <span class="spacer"></span>
-      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Back to Home</button>
     </footer>
   </section>
 
-  <!-- ── Canciones ──────────────────────────────────────────────────────── -->
+  <!-- ── Music ──────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-songs">
-    <div class="wm jp" style="right: -6px; top: 60px; font-size: 250px" aria-hidden="true">音楽</div>
-    <img class="art art-songs" src="art/songs.jpg" alt=""/>
+    <img class="art art-songs" src="art/ayame-chandal.png" alt=""/>
 
     <div class="body">
       <div class="head">
-        <span class="eyebrow">—04 · MÚSICA</span>
-        <h1 class="title">CANCIONES</h1>
-        <span class="sub" id="songs-sub">EL BOT ESTÁ DORMIDO</span>
+        <h1 class="title">MUSIC</h1>
+        <span class="sub" id="songs-sub">THE BOT IS ASLEEP</span>
       </div>
 
-      <div class="search">
-        <label for="search-input">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#6B6B76" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <input id="search-input" placeholder="Nombre de la canción o enlace de YouTube" spellcheck="false"/>
-        </label>
-        <button id="search-btn" disabled>▶ PLAY</button>
-      </div>
-      <p id="search-status">Inicia el bot para pedir canciones.</p>
-
-      <div class="np-card idle" id="np-card" aria-label="Sonando ahora">
-        <div class="np-top"><span class="tag">▶ SONANDO AHORA</span><span id="np-req"></span></div>
-        <p class="np-idle">Nada sonando. Pide una canción arriba o con /play en Discord.</p>
-        <div class="np-main">
-          <img id="np-thumb" alt=""/>
-          <div style="min-width: 0">
-            <div id="np-title">—</div>
-            <div id="np-meta"></div>
+      <div class="songs-cols">
+        <div class="songs-main">
+          <div class="np-card idle" id="np-card" aria-label="Now playing">
+            <div class="np-top"><span class="tag">♪ NOW PLAYING</span><span id="np-req"></span></div>
+            <p class="np-idle">Nothing playing. Request a song on the right or with /play in Discord.</p>
+            <div class="np-main">
+              <img id="np-thumb" alt=""/>
+              <div style="min-width: 0">
+                <div id="np-title">—</div>
+                <div id="np-meta"></div>
+              </div>
+            </div>
+            <div id="np-segs" aria-hidden="true"></div>
+            <div class="np-ctrl">
+              <button class="ctl" id="replay-btn" aria-label="Restart the song">↺</button>
+              <button class="ctl primary" id="pause-btn" aria-label="Pause">II</button>
+              <button class="ctl" id="skip-btn" aria-label="Skip"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4l10 8-10 8zM17 4h2v16h-2z"/></svg></button>
+              <button class="ctl danger" id="stop-music-btn" aria-label="Stop the music"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
+              <button class="ctl wide" id="autoplay-btn" aria-pressed="false">AUTOPLAY OFF</button>
+              <span id="np-time"></span>
+            </div>
+            <div class="np-ctrl2">
+              <span class="mini">VOL</span>
+              <input type="range" id="vol" min="0" max="200" step="5" value="100" aria-label="Volume"/>
+              <span id="vol-val">100 %</span>
+              <span class="mini" style="margin-left: auto">FILTER</span>
+              <select id="filter-sel" class="seg-select" aria-label="Audio filter"><option value="">NONE</option></select>
+            </div>
           </div>
         </div>
-        <div id="np-segs" aria-hidden="true"></div>
-        <div class="np-ctrl">
-          <button class="ctl primary" id="pause-btn" aria-label="Pausar">II</button>
-          <button class="ctl" id="replay-btn" aria-label="Volver a empezar la canción">↺</button>
-          <button class="ctl" id="skip-btn" aria-label="Saltar"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4l10 8-10 8zM17 4h2v16h-2z"/></svg></button>
-          <button class="ctl wide" id="autoplay-btn" aria-pressed="false">AUTOPLAY OFF</button>
-          <button class="ctl danger" id="stop-music-btn" aria-label="Detener la música"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/></svg></button>
-          <span id="np-time"></span>
-        </div>
-        <div class="np-ctrl2">
-          <span class="mini">VOL</span>
-          <input type="range" id="vol" min="0" max="200" step="5" value="100" aria-label="Volumen"/>
-          <span id="vol-val">100 %</span>
-          <span class="mini" style="margin-left: auto">FILTRO</span>
-          <select id="filter-sel" class="seg-select" aria-label="Filtro de audio"><option value="">NINGUNO</option></select>
-        </div>
-      </div>
 
-      <div class="queue">
-        <div class="queue-head">
-          <div class="seg-group mini-seg" id="list-view">
-            <button class="seg active" data-view="queue">COLA</button>
-            <button class="seg" data-view="history">HISTORIAL</button>
+        <div class="songs-side">
+          <div class="search">
+            <label for="search-input">
+              <input id="search-input" placeholder="Song name or YouTube link…" spellcheck="false"/>
+            </label>
+            <button id="search-btn" disabled>Add</button>
           </div>
-          <span id="queue-count"></span>
-          <span id="queue-meta"></span>
-          <button class="q-clear" id="queue-clear" disabled>VACIAR</button>
-        </div>
-        <div id="queue-list">
-          <div class="empty" id="queue-empty">La cola está vacía.</div>
-        </div>
-        <div id="history-list" hidden>
-          <div class="empty" id="history-empty">Inicia el bot para ver el historial.</div>
+          <p id="search-status">Start the bot to request songs.</p>
+
+          <div class="queue card">
+            <div class="queue-head">
+              <div class="seg-group mini-seg" id="list-view">
+                <button class="seg active" data-view="queue">Up next</button>
+                <button class="seg" data-view="history">History</button>
+              </div>
+              <span id="queue-count"></span>
+              <span id="queue-meta"></span>
+              <button class="q-clear" id="queue-clear" disabled>Clear</button>
+            </div>
+            <div id="queue-list">
+              <div class="empty" id="queue-empty">The queue is empty.</div>
+            </div>
+            <div id="history-list" hidden>
+              <div class="empty" id="history-empty">Start the bot to see the history.</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
     <footer class="hints">
-      <span class="spacer"></span>
-      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Back to Home</button>
     </footer>
   </section>
-  <!-- ── Avisos ─────────────────────────────────────────────────────────── -->
+
+  <!-- ── Alerts ─────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-alerts">
-    <div class="wm" style="right: -8px; top: 96px; font-size: 230px" aria-hidden="true">FREE<br/>GAMES</div>
-    <img class="art art-songs" src="art/songs.jpg" alt=""/>
+    <img class="art art-alerts" src="art/ayame-miko.png" alt=""/>
 
     <div class="body">
       <div class="head">
-        <span class="eyebrow">—05 · JUEGOS GRATIS Y OFERTAS</span>
-        <h1 class="title">AVISOS</h1>
-        <span class="sub" id="alerts-sub">EL BOT ESTÁ DORMIDO</span>
+        <h1 class="title">ALERTS</h1>
+        <span class="sub" id="alerts-sub">THE BOT IS ASLEEP</span>
       </div>
 
       <div class="al-cols">
         <div class="al-list" id="al-list">
-          <span class="label">GRATIS AHORA</span>
+          <span class="label">FREE RIGHT NOW</span>
           <div class="al-free" id="al-free"></div>
-          <span class="label">MEJORES OFERTAS</span>
+          <span class="label">GOOD DEALS</span>
           <div class="al-deals" id="al-deals"></div>
         </div>
 
-        <div class="col al-side">
-          <span class="label">REVISIÓN</span>
+        <div class="col al-side card">
           <div class="al-when">
-            <span>ÚLTIMA <b id="al-last">—</b></span>
-            <span>PRÓXIMA <b id="al-next">—</b></span>
+            <span>LAST <b id="al-last">—</b></span>
+            <span>NEXT <b id="al-next">—</b></span>
           </div>
-          <button class="btn-dark" id="al-check" disabled>REVISAR AHORA</button>
+          <button class="btn-acc" id="al-check" disabled>CHECK NOW</button>
 
-          <span class="label" style="margin-top: 6px">AVISOS EN DISCORD</span>
-          <label class="field">SERVIDOR
+          <span class="label">ALERTS IN DISCORD</span>
+          <label class="field">SERVER
             <select class="inp seg-select light" id="al-guild" disabled></select>
           </label>
-          <button class="opt" id="al-enabled" aria-pressed="false" disabled><span>Avisar en este servidor<small>Publica juegos gratis y ofertas</small></span><span class="pill">NO</span></button>
+          <button class="opt" id="al-enabled" aria-pressed="false" disabled><span>Post in this server<small>Free games and deals</small></span><span class="pill">OFF</span></button>
           <div class="grid2">
-            <label class="field">CANAL
+            <label class="field">CHANNEL
               <select class="inp seg-select light" id="al-channel" disabled></select>
             </label>
-            <label class="field">DESCUENTO MÍN.
+            <label class="field">MIN. DISCOUNT
               <span class="unit"><input class="inp" id="al-min" type="number" min="0" max="100" disabled/><span>%</span></span>
             </label>
           </div>
-          <button class="btn-acc" id="al-save" disabled>GUARDAR</button>
+          <button class="btn-dark" id="al-save" disabled>Save</button>
           <p id="al-status"></p>
         </div>
       </div>
     </div>
 
     <footer class="hints">
-      <button class="hint" id="al-refresh"><span class="key" aria-hidden="true">◻</span>Recargar</button>
-      <span class="spacer"></span>
-      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+      <button class="hint" id="al-refresh">Reload</button>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Back to Home</button>
     </footer>
   </section>
 
-  <!-- ── Salud ──────────────────────────────────────────────────────────── -->
+  <!-- ── Health ─────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-health">
-    <div class="wm jp" style="right: -6px; top: 60px; font-size: 250px" aria-hidden="true">健康</div>
-    <img class="art art-console" src="art/console.jpg" alt=""/>
+    <img class="art art-health" src="art/ayame-uniforme-blanco.png" alt=""/>
 
     <div class="body">
       <div class="head">
-        <span class="eyebrow">—06 · ESTADO DEL SISTEMA</span>
-        <h1 class="title">SALUD</h1>
+        <h1 class="title">HEALTH</h1>
         <span class="sub" id="health-sub">—</span>
       </div>
 
@@ -872,76 +821,73 @@ button:not(:disabled):active { transform: translateY(1px) scale(.97); }
     </div>
 
     <footer class="hints">
-      <span class="spacer"></span>
-      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Back to Home</button>
     </footer>
   </section>
-  <!-- ── Ajustes ────────────────────────────────────────────────────────── -->
+
+  <!-- ── Settings ───────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-settings">
-    <div class="wm" style="right: -10px; top: 120px; font-size: 200px" aria-hidden="true">SET<br/>TINGS</div>
-    <img class="art art-settings" src="art/home.jpg" alt=""/>
+    <img class="art art-settings" src="art/ayame-lolita-rosa.png" alt=""/>
 
     <div class="body">
       <div class="head">
-        <span class="eyebrow">—07 · CONFIGURACIÓN</span>
-        <h1 class="title">AJUSTES</h1>
-        <span class="sub">Edita el .env sin abrir archivos. El token nunca se muestra.</span>
+        <h1 class="title">SETTINGS</h1>
+        <span class="sub">Edit the .env without opening files. The token is never shown.</span>
       </div>
 
       <div class="cols">
-        <div class="col" style="width: 460px">
-          <span class="label">CONEXIÓN (.env)</span>
-          <label class="field">CARPETA DEL BOT
+        <div class="col card" style="width: 440px">
+          <span class="label">CONNECTION (.env)</span>
+          <label class="field">BOT FOLDER
             <input class="inp" id="bot-dir-input" spellcheck="false"/>
           </label>
-          <label class="field">TOKEN DE DISCORD <small id="token-note">—</small>
-            <input class="inp" id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="Déjalo vacío para no cambiarlo"/>
+          <label class="field">DISCORD TOKEN <small id="token-note">—</small>
+            <input class="inp" id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to keep it"/>
           </label>
           <div class="grid2">
-            <label class="field">PREFIJO
+            <label class="field">PREFIX
               <input class="inp" id="set-prefix" maxlength="5" spellcheck="false"/>
             </label>
-            <label class="field">SALIR TRAS INACTIVIDAD
+            <label class="field">LEAVE AFTER IDLE
               <span class="unit"><input class="inp" id="set-idle" type="number" min="1" max="120"/><span>min</span></span>
             </label>
-            <label class="field">AVISOS DE JUEGOS CADA
+            <label class="field">GAME ALERTS EVERY
               <span class="unit"><input class="inp" id="set-alerts" type="number" min="1" max="48"/><span>h</span></span>
             </label>
-            <label class="field">GUARDAR LOGS
-              <span class="unit"><input class="inp" id="set-logs" type="number" min="1" max="365"/><span>días</span></span>
+            <label class="field">KEEP LOGS
+              <span class="unit"><input class="inp" id="set-logs" type="number" min="1" max="365"/><span>days</span></span>
             </label>
           </div>
           <div class="row">
-            <button class="btn-acc" id="set-save">GUARDAR</button>
-            <button class="btn-light" id="set-discard">DESCARTAR</button>
+            <button class="btn-acc" id="set-save">Save</button>
+            <button class="btn-light" id="set-discard">Discard</button>
           </div>
           <p id="set-status"></p>
         </div>
 
-        <div class="col" style="width: 380px">
+        <div class="col card" style="width: 330px">
           <div class="wizard" id="wizard">
-            <span class="tag">PRIMERA VEZ</span>
+            <span class="tag">FIRST TIME</span>
             <ol>
-              <li>Entra en <b>discord.com/developers/applications</b> y abre (o crea) tu aplicación.</li>
-              <li>En <b>Bot</b>, pulsa <b>Reset Token</b>, cópialo y pégalo en <b>Token de Discord</b>.</li>
-              <li>En esa misma página activa <b>Message Content Intent</b>.</li>
-              <li>Pulsa <b>Guardar</b> y luego ESTADO en Inicio para encenderla.</li>
+              <li>Go to <b>discord.com/developers/applications</b> and open (or create) your app.</li>
+              <li>In <b>Bot</b>, press <b>Reset Token</b>, copy it and paste it in <b>Discord token</b>.</li>
+              <li>On that same page turn on <b>Message Content Intent</b>.</li>
+              <li>Press <b>Save</b>, then the power button on Home to wake her up.</li>
             </ol>
           </div>
 
-          <span class="label">OPCIONES</span>
-          <button class="opt" id="opt-slash" aria-pressed="true"><span>Comandos con /<small>/play, /skip… en cada servidor</small></span><span class="pill">SÍ</span></button>
-          <button class="opt" id="opt-ytdlp" aria-pressed="true"><span>Actualizar yt-dlp solo<small>Al arrancar y cada 24 h</small></span><span class="pill">SÍ</span></button>
-          <button class="opt" id="opt-autostart" aria-pressed="false"><span>Iniciar bot al abrir<small>Se enciende al abrir el launcher</small></span><span class="pill">NO</span></button>
-          <button class="opt" id="opt-login" aria-pressed="false"><span>Abrir con Windows<small>El launcher se abre al iniciar sesión</small></span><span class="pill">NO</span></button>
-          <button class="opt" id="opt-tray" aria-pressed="false"><span>Minimizar a la bandeja<small>Alt+F4 la esconde y la música sigue</small></span><span class="pill">NO</span></button>
+          <span class="label">LAUNCHER</span>
+          <button class="opt" id="opt-slash" aria-pressed="true"><span>Slash commands<small>/play, /skip… in every server</small></span><span class="pill">ON</span></button>
+          <button class="opt" id="opt-ytdlp" aria-pressed="true"><span>Auto-update yt-dlp<small>On start and every 24 h</small></span><span class="pill">ON</span></button>
+          <button class="opt" id="opt-autostart" aria-pressed="false"><span>Start bot on open<small>Wake Ayame when the launcher opens</small></span><span class="pill">OFF</span></button>
+          <button class="opt" id="opt-login" aria-pressed="false"><span>Open with Windows<small>Launch at sign-in</small></span><span class="pill">OFF</span></button>
+          <button class="opt" id="opt-tray" aria-pressed="false"><span>Minimize to tray<small>Alt+F4 hides it and the music keeps going</small></span><span class="pill">OFF</span></button>
         </div>
       </div>
     </div>
 
     <footer class="hints">
-      <span class="spacer"></span>
-      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Volver al inicio</button>
+      <button class="hint" data-go="home"><span class="key fill" aria-hidden="true">✕</span>Back to Home</button>
     </footer>
   </section>
 </main>

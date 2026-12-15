@@ -17,9 +17,9 @@ const DEFAULTS: &[(&str, &str)] = &[
 ];
 
 const INT_RANGES: &[(&str, i64, i64, &str)] = &[
-    ("IDLE_TIMEOUT_MIN", 1, 120, "Salir tras inactividad"),
-    ("ALERTS_EVERY_HOURS", 1, 48, "Avisos de juegos"),
-    ("LOG_KEEP_DAYS", 1, 365, "Guardar logs"),
+    ("IDLE_TIMEOUT_MIN", 1, 120, "Leave after idle"),
+    ("ALERTS_EVERY_HOURS", 1, 48, "Game alerts"),
+    ("LOG_KEEP_DAYS", 1, 365, "Keep logs"),
 ];
 
 /// Error de validación: el campo que falla y el mensaje para el usuario.
@@ -214,7 +214,7 @@ pub fn validate(patch: &Map<String, Value>) -> Result<Vec<(String, String)>, Env
                 let ok = (50..=120).contains(&t.len())
                     && t.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
                 if !ok {
-                    return fail(key, "El token no parece válido: cópialo entero del Developer Portal.");
+                    return fail(key, "The token does not look valid: copy the whole token from the Developer Portal.");
                 }
                 t
             }
@@ -223,7 +223,7 @@ pub fn validate(patch: &Map<String, Value>) -> Result<Vec<(String, String)>, Env
                 let units = p.encode_utf16().count(); // {1,5} cuenta unidades UTF-16
                 let ok = (1..=5).contains(&units) && !p.chars().any(|c| js_space(c) || matches!(c, '"' | '\'' | '`' | '\\'));
                 if !ok {
-                    return fail(key, "El prefijo debe tener de 1 a 5 caracteres, sin espacios ni comillas.");
+                    return fail(key, "The prefix must be 1 to 5 characters, with no spaces or quotes.");
                 }
                 p
             }
@@ -232,11 +232,11 @@ pub fn validate(patch: &Map<String, Value>) -> Result<Vec<(String, String)>, Env
                 Some(&(_, min, max, label)) => {
                     let n = js_number(value);
                     if !(n.is_finite() && n.fract() == 0.0 && n >= min as f64 && n <= max as f64) {
-                        return fail(key, format!("{label}: pon un número entre {min} y {max}."));
+                        return fail(key, format!("{label}: use a number between {min} and {max}."));
                     }
                     js_number_text(n)
                 }
-                None => return fail(key, format!("Ajuste desconocido: {key}")),
+                None => return fail(key, format!("Unknown setting: {key}")),
             },
         };
         match out.iter_mut().find(|(k, _)| k == key) {
@@ -355,15 +355,15 @@ mod tests {
     fn validate_mensajes_y_campos() {
         let err = validate(&patch(json!({ "PREFIX": "a b" }))).unwrap_err();
         assert_eq!(err.field.as_deref(), Some("PREFIX"));
-        assert_eq!(err.message, "El prefijo debe tener de 1 a 5 caracteres, sin espacios ni comillas.");
+        assert_eq!(err.message, "The prefix must be 1 to 5 characters, with no spaces or quotes.");
         let err = validate(&patch(json!({ "IDLE_TIMEOUT_MIN": 0 }))).unwrap_err();
-        assert_eq!(err.message, "Salir tras inactividad: pon un número entre 1 y 120.");
+        assert_eq!(err.message, "Leave after idle: use a number between 1 and 120.");
         let err = validate(&patch(json!({ "LOG_KEEP_DAYS": 2.5 }))).unwrap_err();
         assert_eq!(err.field.as_deref(), Some("LOG_KEEP_DAYS"));
         let err = validate(&patch(json!({ "DISCORD_TOKEN": "corto" }))).unwrap_err();
-        assert_eq!(err.message, "El token no parece válido: cópialo entero del Developer Portal.");
+        assert_eq!(err.message, "The token does not look valid: copy the whole token from the Developer Portal.");
         let err = validate(&patch(json!({ "OTRA": 1 }))).unwrap_err();
-        assert_eq!(err.message, "Ajuste desconocido: OTRA");
+        assert_eq!(err.message, "Unknown setting: OTRA");
 
         let ok = validate(&patch(json!({
             "PREFIX": " ?? ", "IDLE_TIMEOUT_MIN": "15", "ALERTS_EVERY_HOURS": 48,

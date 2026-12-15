@@ -44,7 +44,7 @@ const botDir = () => $('bot-dir-input').value.trim();
 function setOpt(id, on) {
   const b = $(id);
   b.setAttribute('aria-pressed', String(!!on));
-  b.querySelector('.pill').textContent = on ? 'SÍ' : 'NO';
+  b.querySelector('.pill').textContent = on ? 'ON' : 'OFF';
 }
 const optOn = id => $(id).getAttribute('aria-pressed') === 'true';
 
@@ -56,7 +56,7 @@ function setStatus(text, kind = '') {
 
 function markDirty() {
   setDirty = true;
-  setStatus('Cambios sin guardar.');
+  setStatus('Unsaved changes.');
 }
 
 async function loadEnv() {
@@ -72,8 +72,8 @@ async function loadEnv() {
   setOpt('opt-ytdlp', v.YTDLP_AUTO_UPDATE ?? true);
   $('set-token').value = '';
   ['set-prefix', 'set-idle', 'set-alerts', 'set-logs', 'set-token'].forEach(id => { $(id).disabled = !env; });
-  $('token-note').textContent = !env ? '' : env.hasToken ? '· hay uno guardado' : '· falta: pégalo aquí';
-  $('set-token').placeholder = env && !env.hasToken ? 'Pega aquí el token del bot' : 'Déjalo vacío para no cambiarlo';
+  $('token-note').textContent = !env ? '' : env.hasToken ? '· one is saved' : '· missing: paste it here';
+  $('set-token').placeholder = env && !env.hasToken ? 'Paste the bot token here' : 'Leave empty to keep it';
   $('wizard').classList.toggle('show', !!env && !env.hasToken);
   if (!res.ok) setStatus(res.error, 'err');
 }
@@ -118,7 +118,7 @@ async function saveAll() {
   const before = env.values;
   const tokenChanged = !!patch.DISCORD_TOKEN.trim();
   const envChanged = tokenChanged || Object.keys(before).some(k => String(before[k]) !== String(patch[k]));
-  if (!envChanged) { setDirty = false; setStatus('Guardado.', 'ok'); return; }
+  if (!envChanged) { setDirty = false; setStatus('Saved.', 'ok'); return; }
 
   const res = await window.ayame.writeEnv(botDir(), patch);
   if (!res.ok) {
@@ -130,27 +130,27 @@ async function saveAll() {
   env = res;
   state.hasToken = env.hasToken;
   $('set-token').value = '';
-  $('token-note').textContent = env.hasToken ? '· hay uno guardado' : '· falta: pégalo aquí';
+  $('token-note').textContent = env.hasToken ? '· one is saved' : '· missing: paste it here';
   $('wizard').classList.toggle('show', !env.hasToken);
   setDirty = false;
   if (state.running) {
-    setStatus('Guardado. Reiniciando el bot para aplicarlo…', 'ok');
+    setStatus('Saved. Restarting the bot to apply it…', 'ok');
     state.restarting = true;
     stopBot();
   } else {
-    setStatus('Guardado. Se aplica la próxima vez que enciendas el bot.', 'ok');
+    setStatus('Saved. It applies the next time you start the bot.', 'ok');
   }
 }
 
 function paintSaveBtn() {
-  $('set-save').textContent = state.running ? 'GUARDAR Y REINICIAR' : 'GUARDAR';
+  $('set-save').textContent = state.running ? 'Save & restart' : 'Save';
 }
 
 Object.keys(OPTS).forEach(id => $(id).addEventListener('click', () => { setOpt(id, !optOn(id)); markDirty(); }));
 ['set-prefix', 'set-idle', 'set-alerts', 'set-logs', 'set-token'].forEach(id => $(id).addEventListener('input', markDirty));
 $('bot-dir-input').addEventListener('change', async () => { markDirty(); await loadEnv(); });
 $('set-save').addEventListener('click', saveAll);
-$('set-discard').addEventListener('click', async () => { await initSettings(); setStatus('Cambios descartados.'); });
+$('set-discard').addEventListener('click', async () => { await initSettings(); setStatus('Changes discarded.'); });
 
 // ── Pestañas ───────────────────────────────────────────────────────────────
 function showTab(name) {
@@ -189,8 +189,8 @@ function paintStat(containerId, key, value, ratio) {
   const r = Math.max(0, Math.min(1, ratio || 0));
   stat.querySelector('.fill').style.width = `calc(120px + (100% - 120px) * ${r})`;
 }
-buildStats('home-stats', [['up', 'ACTIVA'], ['songs', 'CANCIONES'], ['queue', 'COLA'], ['ram', 'RAM BOT']]);
-buildStats('con-stats',  [['lines', 'LÍNEAS'], ['warn', 'AVISOS'], ['error', 'ERRORES']]);
+buildStats('home-stats', [['up', 'UPTIME'], ['songs', 'SONGS'], ['queue', 'QUEUE'], ['ram', 'BOT RAM']]);
+buildStats('con-stats',  [['lines', 'LINES'], ['warn', 'WARNINGS'], ['error', 'ERRORS']]);
 
 function paintHomeStats() {
   paintStat('home-stats', 'up',    state.running ? formatUptime(state.uptime) : '—', state.uptime / (6 * 3600));
@@ -200,7 +200,7 @@ function paintHomeStats() {
   $('cnt-songs').textContent = state.songs;
 }
 function paintConsoleStats() {
-  paintStat('con-stats', 'lines', state.lines.toLocaleString('es'), state.lines / 2000);
+  paintStat('con-stats', 'lines', state.lines.toLocaleString('en'), state.lines / 2000);
   paintStat('con-stats', 'warn',  String(state.counts.warn),  state.counts.warn / 20);
   paintStat('con-stats', 'error', String(state.counts.error), state.counts.error / 20);
 }
@@ -208,11 +208,11 @@ function paintConsoleStats() {
 // ── Estado del bot ─────────────────────────────────────────────────────────
 const QUOTES = {
   on:       ['“余だよ！ Konnakiri, Ningen-sama.”',
-             'Oni de 1,500 años y presidenta del consejo del inframundo. Hoy pone música en tus canales de voz y avisa de juegos gratis. No le tires frijoles.'],
-  off:      ['“待鬼… Ayame está dormida.”',
-             'Pulsa ESTADO para despertarla: cargará los comandos, se conectará a Discord y recuperará la cola guardada.'],
-  starting: ['“ふぁ… ya voy, ya voy.”', 'Arrancando el bot y conectando con Discord…'],
-  stopping: ['“おつなきりー！”', 'Saliendo del canal de voz y cerrando el bot…'],
+             '1,500-year-old oni and president of the underworld student council. Today she plays music in your voice channels and tells you about free games. Please, no beans.'],
+  off:      ['“待鬼… Ayame is asleep.”',
+             'Press Start to wake her up: she loads the commands, connects to Discord and restores the saved queue.'],
+  starting: ['“ふぁ… coming, coming.”', 'Starting the bot and connecting to Discord…'],
+  stopping: ['“おつなきりー！”', 'Leaving the voice channel and shutting down…'],
 };
 
 function paintPower() {
@@ -226,18 +226,21 @@ function paintPower() {
   bars.forEach((b, i) => b.classList.toggle('lit', i >= 3 - lit));
   $('power').classList.toggle('busy', state.busy);
   $('power').classList.toggle('on', mode === 'on');
-  $('power-text').textContent = { on: 'EN LÍNEA', off: 'DORMIDA', starting: 'DESPERTANDO', stopping: 'APAGANDO' }[mode];
-  $('power').setAttribute('aria-label', state.running ? 'Detener el bot' : 'Iniciar el bot');
+  $('power-text').textContent = { on: 'Online', off: 'Asleep', starting: 'Waking up', stopping: 'Shutting down' }[mode];
+  $('sp-text').textContent = $('power-text').textContent;
+  $('statuspill').classList.toggle('on', mode === 'on');
+  $('statuspill').classList.toggle('busy', state.busy);
+  $('power').setAttribute('aria-label', state.running ? 'Stop the bot' : 'Start the bot');
   $('power').disabled = state.busy;
   $('restart-btn').disabled = !state.running || state.busy;
 
   $('search-btn').disabled = !state.running;
-  $('search-status').textContent = state.running ? 'Escribe una canción o pega un enlace.' : 'Inicia el bot para pedir canciones.';
+  $('search-status').textContent = state.running ? 'Type a song or paste a link.' : 'Start the bot to request songs.';
   paintSongsSub();
   paintControls();
   paintSaveBtn();
   paintHealth();
-  if (!state.running) { paintAlerts(null); paintHistoryMsg('Inicia el bot para ver el historial.'); }
+  if (!state.running) { paintAlerts(null); paintHistoryMsg('Start the bot to see the history.'); }
 }
 
 async function startBot() {
@@ -248,7 +251,7 @@ async function startBot() {
   if (!res.ok || !res.hasToken) {
     await loadEnv();
     showTab('settings');
-    if (res.ok) setStatus('Falta el token de Discord: pégalo y pulsa Guardar.', 'err');
+    if (res.ok) setStatus('The Discord token is missing: paste it and press Save.', 'err');
     return;
   }
   state.busy = true;
@@ -274,7 +277,7 @@ window.ayame.onStarted(() => {
   state.busy    = false;
   state.songs   = 0;
   $('con-sub').textContent = `NPM START · ${botDir()}`;
-  appendRuntime('🌸 Ayame se está despertando…', 'ok');
+  appendRuntime('🌸 Ayame is waking up…', 'ok');
   paintPower();
   paintHomeStats();
 });
@@ -290,7 +293,7 @@ window.ayame.onStopped(code => {
   state.health  = null;
   state.filters = null;
   state.alerts  = null;
-  appendRuntime(`[Launcher] El bot se detuvo (código ${code})`, 'warn');
+  appendRuntime(`[Launcher] The bot stopped (code ${code})`, 'warn');
   $('cnt-guilds').textContent = '—';
   $('party').replaceChildren();
   updateNowPlaying(null);
@@ -328,7 +331,7 @@ const TAGS = { error: ['ERR', 'k-err', 'c-err'], warn: ['WARN', 'k-warn', 'c-war
                music: ['MUSIC', 'k-music', 'c-music'], sys: ['SYS', 'k-sys', 'c-sys'], info: ['INFO', 'k-info', 'c-info'] };
 
 const MAX_LINES = 500;
-const clock = () => new Date().toLocaleTimeString('es', { hour12: false });
+const clock = () => new Date().toLocaleTimeString('en-GB', { hour12: false });
 // Quita los códigos de color ANSI (el bot corre con FORCE_COLOR)
 const stripAnsi = s => s.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -341,7 +344,7 @@ function appendRuntime(text, forceClass) {
   con.append(line);
   while (con.children.length > MAX_LINES) con.firstChild.remove();
   state.lines++;
-  $('runtime-count').textContent = `${con.children.length} LÍNEAS`;
+  $('runtime-count').textContent = `${con.children.length} LINES`;
   paintConsoleStats();
   if (state.autoScroll) con.scrollTop = con.scrollHeight;
 }
@@ -353,7 +356,7 @@ document.querySelectorAll('#con-filters .seg').forEach(b => b.addEventListener('
 }));
 $('runtime-clear').addEventListener('click', () => {
   $('runtime-console').replaceChildren();
-  $('runtime-count').textContent = '0 LÍNEAS';
+  $('runtime-count').textContent = '0 LINES';
 });
 $('runtime-scroll').addEventListener('click', () => {
   state.autoScroll = !state.autoScroll;
@@ -364,11 +367,11 @@ $('copy-btn').addEventListener('click', async () => {
   const text = [...$('runtime-console').children].map(l => l.textContent).join('\n');
   try {
     await navigator.clipboard.writeText(text);
-    $('copy-text').textContent = '¡Copiado!';
+    $('copy-text').textContent = 'Copied!';
   } catch {
-    $('copy-text').textContent = 'No se pudo copiar';
+    $('copy-text').textContent = 'Could not copy';
   }
-  setTimeout(() => { $('copy-text').textContent = 'Copiar todo'; }, 1500);
+  setTimeout(() => { $('copy-text').textContent = 'Copy all'; }, 1500);
 });
 
 // ── Logs ───────────────────────────────────────────────────────────────────
@@ -377,7 +380,7 @@ function appendLog(text, level) {
   const entry = el('article', `entry ${level}`);
   const txt = el('div', 'txt');
   txt.append(el('span', 'msg', text.trim()), el('span', 'time', clock()));
-  entry.append(el('span', 'chip', level === 'error' ? 'ERROR' : 'AVISO'), txt);
+  entry.append(el('span', 'chip', level === 'error' ? 'ERROR' : 'WARN'), txt);
   $('logs-empty').style.display = 'none';
   list.append(entry);
   while (list.querySelectorAll('.entry').length > MAX_LINES) list.querySelector('.entry').remove();
@@ -391,7 +394,7 @@ function paintLogCounts() {
   $('lf-error').textContent = error;
   $('lf-warn').textContent  = warn;
   const n = error + warn;
-  $('logs-sub').textContent = `${n} ENTRADA${n === 1 ? '' : 'S'} EN ESTA SESIÓN`;
+  $('logs-sub').textContent = `${n} ENTR${n === 1 ? 'Y' : 'IES'} THIS SESSION`;
   paintConsoleStats();
 }
 document.querySelectorAll('#logs-filters .seg').forEach(b => b.addEventListener('click', () => {
@@ -453,7 +456,7 @@ window.ayame.onStatus(({ health, status }) => {
   if (!state.running) return;
   state.health  = health && typeof health === 'object' ? health : null;
   const ytFailing = state.health?.youtube?.status === 'failing';
-  if (ytFailing && !state.ytWarned) toast('YOUTUBE ESTÁ FALLANDO · MIRA SALUD');
+  if (ytFailing && !state.ytWarned) toast('YOUTUBE IS FAILING · SEE HEALTH');
   state.ytWarned = ytFailing;
   state.filters = Array.isArray(status?.filters) ? status.filters.filter(f => typeof f === 'string') : null;
   $('cnt-guilds').textContent = health?.guilds ?? '—';
@@ -462,7 +465,7 @@ window.ayame.onStatus(({ health, status }) => {
   const party  = $('party');
   party.replaceChildren();
   queues.slice(0, 4).forEach((q, i) => {
-    const name = typeof q.guildName === 'string' ? q.guildName : 'Servidor';
+    const name = typeof q.guildName === 'string' ? q.guildName : 'Server';
     const chip = el('span', 'party-chip', initials(name));
     chip.title = name;
     chip.style.background = PARTY_COLORS[i % PARTY_COLORS.length];
@@ -491,9 +494,9 @@ function initials(name) {
 
 function paintSongsSub() {
   const sub = $('songs-sub');
-  if (!state.running) sub.textContent = 'EL BOT ESTÁ DORMIDO';
-  else if (state.live?.guildName) sub.textContent = `SERVIDOR «${state.live.guildName}»`;
-  else sub.textContent = 'EN LÍNEA · SIN MÚSICA TODAVÍA';
+  if (!state.running) sub.textContent = 'THE BOT IS ASLEEP';
+  else if (state.live?.guildName) sub.textContent = `SERVER «${state.live.guildName}»`;
+  else sub.textContent = 'ONLINE · NO MUSIC YET';
 }
 
 // ── Sonando ahora y cola ───────────────────────────────────────────────────
@@ -511,7 +514,7 @@ function parseDJState(line) {
 }
 
 // Barra de progreso por segmentos, como una barra de vida
-const SEGS = 24;
+const SEGS = 64;
 for (let i = 0; i < SEGS; i++) $('np-segs').append(el('span'));
 
 let lastTrackKey = '';
@@ -525,7 +528,7 @@ function updateNowPlaying(track) {
   }
   $('np-card').classList.toggle('idle', !track);
   if (!track) {
-    $('home-np-title').textContent = 'Nada sonando';
+    $('home-np-title').textContent = 'Nothing playing';
     $('home-np-time').textContent  = '';
     $('np-req').textContent = '';
     paintProgress();
@@ -534,7 +537,7 @@ function updateNowPlaying(track) {
   const title = track.title || '—';
   $('home-np-title').textContent = title;
   $('np-title').textContent = title;
-  $('np-req').textContent   = track.requester ? `pedida por ${track.requester}` : '';
+  $('np-req').textContent   = track.requester ? `requested by ${track.requester}` : '';
   $('np-meta').textContent  = [track.duration, sourceOf(track.url)].filter(Boolean).join(' · ');
   const img = $('np-thumb');
   const src = safeImgUrl(track.thumbnail);
@@ -588,6 +591,7 @@ function paintControls() {
   $('pause-btn').disabled = !playing;
   $('replay-btn').disabled = !playing;
   $('skip-btn').disabled  = !playing;
+  $('np-card').classList.toggle('playing', playing && !state.live.paused);
   $('np-segs').classList.toggle('seekable', canSeek());
   $('queue-clear').disabled = !ready || !state.queueTotal;
   $('vol').disabled = !ready;
@@ -601,13 +605,13 @@ function paintControls() {
   $('autoplay-btn').disabled = !ready;
   const paused = !!state.live?.paused;
   $('pause-btn').textContent = paused ? '▶' : 'II';
-  $('pause-btn').setAttribute('aria-label', paused ? 'Reanudar' : 'Pausar');
+  $('pause-btn').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   const auto = !!state.live?.autoplay;
   $('autoplay-btn').textContent = `AUTOPLAY ${auto ? 'ON' : 'OFF'}`;
   $('autoplay-btn').classList.toggle('on', auto);
   $('autoplay-btn').setAttribute('aria-pressed', String(auto));
   $('queue-meta').textContent = state.live && state.listView === 'queue'
-    ? `FILTRO: ${(state.live.filter || 'ninguno').toUpperCase()} · AUTOPLAY ${auto ? 'ON' : 'OFF'}`
+    ? `FILTER: ${(state.live.filter || 'none').toUpperCase()} · AUTOPLAY ${auto ? 'ON' : 'OFF'}`
     : '';
   paintProgress();
 }
@@ -625,10 +629,10 @@ async function control(action, opts = {}) {
     paintProgress();
   }
   if (!res?.ok) {
-    let msg = res?.error || 'sin respuesta';
-    if (NEW_ACTIONS.has(action) && res?.code === 'failed') msg += ' ¿Bot sin actualizar? Actualiza y reinicia el bot.';
-    appendRuntime(`[Launcher] No se pudo hacer "${action}": ${msg}`, 'warn');
-    $('search-status').textContent = `No se pudo: ${msg}`;
+    let msg = res?.error || 'no answer';
+    if (NEW_ACTIONS.has(action) && res?.code === 'failed') msg += ' Old bot? Update and restart it.';
+    appendRuntime(`[Launcher] Could not do "${action}": ${msg}`, 'warn');
+    $('search-status').textContent = `Could not: ${msg}`;
   }
   return res;
 }
@@ -656,13 +660,13 @@ function paintFilters(ready) {
   const list = state.filters ?? [];
   const key  = list.join(',');
   if (sel.dataset.key !== key) {
-    sel.replaceChildren(new Option('NINGUNO', ''));
+    sel.replaceChildren(new Option('NONE', ''));
     list.forEach(f => sel.append(new Option(f.toUpperCase(), f)));
     sel.dataset.key = key;
   }
   if (document.activeElement !== sel) sel.value = list.includes(state.live?.filter) ? state.live.filter : '';
   sel.disabled = !ready || !list.length;
-  sel.title = ready && !list.length ? 'Actualiza y reinicia el bot para usar filtros' : '';
+  sel.title = ready && !list.length ? 'Update and restart the bot to use filters' : '';
 }
 $('filter-sel').addEventListener('change', () => {
   control('filter', { name: $('filter-sel').value || null });
@@ -718,15 +722,15 @@ function renderQueue(tracks, total = tracks.length) {
   state.queueTotal = total;
   const list = $('queue-list');
   list.replaceChildren();
-  if (state.listView === 'queue') $('queue-count').textContent = total ? `${total} canci${total === 1 ? 'ón' : 'ones'}` : '';
+  if (state.listView === 'queue') $('queue-count').textContent = total ? `${total} song${total === 1 ? '' : 's'}` : '';
   paintHomeStats();
   if (!tracks.length) { list.append(queueEmpty); return; }
   // Nodos DOM con textContent: los títulos vienen de YouTube y nunca son HTML.
   tracks.forEach((t, i) => {
     const row = el('div', 'q-row');
     row.append(
-      el('span', 'q-num', `—${String(i + 1).padStart(2, '0')}`),
-      el('span', 'q-title', t.title || 'Sin título'),
+      el('span', 'q-num', String(i + 1)),
+      el('span', 'q-title', t.title || 'Untitled'),
       el('span', 'q-by', t.requester || ''),
       el('span', 'q-dur', t.duration || '—'),
     );
@@ -735,9 +739,9 @@ function renderQueue(tracks, total = tracks.length) {
       const pos = i + 1; // posición en la cola, desde 1
       const btns = el('div', 'q-btns');
       btns.append(
-        qBtn('↑', 'Subir', pos === 1, () => control('move', { from: pos, to: pos - 1 })),
-        qBtn('↓', 'Bajar', pos >= total, () => control('move', { from: pos, to: pos + 1 })),
-        qBtn('✕', 'Quitar de la cola', false, () => control('remove', { index: pos }), 'x'),
+        qBtn('↑', 'Move up', pos === 1, () => control('move', { from: pos, to: pos - 1 })),
+        qBtn('↓', 'Move down', pos >= total, () => control('move', { from: pos, to: pos + 1 })),
+        qBtn('✕', 'Remove from queue', false, () => control('remove', { index: pos }), 'x'),
       );
       row.append(btns);
     }
@@ -778,19 +782,19 @@ function toTime(v) {
 }
 function agoShort(t) {
   const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 60) return 'AHORA';
-  if (s < 3600) return `HACE ${Math.floor(s / 60)}M`;
-  if (s < 86400) return `HACE ${Math.floor(s / 3600)}H`;
-  return `HACE ${Math.floor(s / 86400)}D`;
+  if (s < 60) return 'NOW';
+  if (s < 3600) return `${Math.floor(s / 60)}M AGO`;
+  if (s < 86400) return `${Math.floor(s / 3600)}H AGO`;
+  return `${Math.floor(s / 86400)}D AGO`;
 }
 // "hace 2 h" / "en 45 min"
 function relTime(t) {
   if (t == null) return '—';
   const d = (t - Date.now()) / 1000;
   const a = Math.abs(d);
-  if (a < 60) return d < 0 ? 'ahora mismo' : 'en un momento';
+  if (a < 60) return d < 0 ? 'right now' : 'in a moment';
   const txt = a < 3600 ? `${Math.round(a / 60)} min` : a < 86400 ? `${Math.round(a / 3600)} h` : `${Math.round(a / 86400)} d`;
-  return d < 0 ? `hace ${txt}` : `en ${txt}`;
+  return d < 0 ? `hace ${txt}` : `in ${txt}`;
 }
 
 function paintHistoryMsg(text) {
@@ -801,15 +805,15 @@ function paintHistoryMsg(text) {
 
 let historyBusy = false;
 async function refreshHistory() {
-  if (!state.running) { paintHistoryMsg('Inicia el bot para ver el historial.'); return; }
+  if (!state.running) { paintHistoryMsg('Start the bot to see the history.'); return; }
   if (historyBusy) return;
   historyBusy = true;
   try {
     const res = await window.ayame.history(40);
     if (!res?.ok) {
-      paintHistoryMsg(res?.code === 'missing' ? 'Este bot aún no guarda historial: actualízalo y reinícialo.'
-        : res?.code === 'offline' ? 'Esperando a que el bot responda…'
-        : `No se pudo leer el historial: ${res?.error ?? 'sin respuesta'}`);
+      paintHistoryMsg(res?.code === 'missing' ? 'This bot does not keep history yet: update and restart it.'
+        : res?.code === 'offline' ? 'Waiting for the bot to answer…'
+        : `Could not read the history: ${res?.error ?? 'no answer'}`);
       return;
     }
     renderHistory(Array.isArray(res.data?.items) ? res.data.items : []);
@@ -822,13 +826,13 @@ function renderHistory(items) {
   const list = $('history-list');
   list.replaceChildren();
   if (state.listView === 'history') $('queue-count').textContent = items.length ? `${items.length} recientes` : '';
-  if (!items.length) { list.append(el('div', 'empty', 'Todavía no ha sonado nada.')); return; }
+  if (!items.length) { list.append(el('div', 'empty', 'Nothing has played yet.')); return; }
   items.forEach(it => {
     const t = toTime(it.playedAt);
     const row = el('div', 'q-row');
     if (typeof it.guildName === 'string') row.title = it.guildName;
     const url = typeof it.url === 'string' && /^https?:\/\//.test(it.url) ? it.url : '';
-    const play = qBtn('▶', 'Volver a pedirla', !state.running || !url, () => {
+    const play = qBtn('▶', 'Request it again', !state.running || !url, () => {
       if (!state.running || !url) return;
       window.ayame.play(url);
       $('search-status').textContent = `Pedido: ${it.title || url}`;
@@ -837,7 +841,7 @@ function renderHistory(items) {
     btns.append(play);
     row.append(
       el('span', 'q-ago', t ? agoShort(t) : '—'),
-      el('span', 'q-title', it.title || 'Sin título'),
+      el('span', 'q-title', it.title || 'Untitled'),
       el('span', 'q-by', it.requester || ''),
       el('span', 'q-dur', it.duration || '—'),
       btns,
@@ -859,14 +863,14 @@ async function refreshAlerts() {
   if (!state.running) { paintAlerts(null); return; }
   if (alBusy) return;
   alBusy = true;
-  $('alerts-sub').textContent = 'CARGANDO…';
+  $('alerts-sub').textContent = 'LOADING…';
   try {
     const res = await window.ayame.alerts();
     if (!res?.ok) {
       state.alerts = null;
-      paintAlerts(res?.code === 'missing' ? 'Este bot aún no tiene la pantalla de avisos: actualízalo y reinícialo.'
-        : res?.code === 'offline' ? 'Esperando a que el bot responda… Pulsa Recargar en unos segundos.'
-        : `No se pudieron leer los avisos: ${res?.error ?? 'sin respuesta'}`);
+      paintAlerts(res?.code === 'missing' ? 'This bot has no alerts yet: update and restart it.'
+        : res?.code === 'offline' ? 'Waiting for the bot… Press Reload in a few seconds.'
+        : `Could not read the alerts: ${res?.error ?? 'no answer'}`);
       return;
     }
     state.alerts = res.data;
@@ -877,7 +881,7 @@ async function refreshAlerts() {
 }
 
 function fmtPrice(v) {
-  if (typeof v === 'number' && Number.isFinite(v)) return v === 0 ? 'GRATIS' : `$${v.toFixed(2)}`;
+  if (typeof v === 'number' && Number.isFinite(v)) return v === 0 ? 'FREE' : `$${v.toFixed(2)}`;
   if (typeof v === 'string' && v.trim()) return /^\d+(\.\d+)?$/.test(v.trim()) ? `$${Number(v).toFixed(2)}` : v.trim();
   return '';
 }
@@ -888,7 +892,7 @@ function fmtDiscount(v) {
 
 async function openLink(url) {
   const ok = await window.ayame.openExternal(url);
-  if (!ok) setAlStatus('Ese enlace no es de una tienda conocida: no se abre.', 'err');
+  if (!ok) setAlStatus('That link is not from a known store: not opening it.', 'err');
 }
 
 function gameCard(g) {
@@ -904,10 +908,10 @@ function gameCard(g) {
     card.append(img);
   } else card.append(noImg());
   const txt  = el('div', 'g-txt');
-  const meta = el('span', 'g-meta', (g.store || 'TIENDA').toUpperCase());
+  const meta = el('span', 'g-meta', (g.store || 'STORE').toUpperCase());
   const ends = toTime(g.endsAt);
-  if (ends) meta.append(' · HASTA ', el('b', null, new Date(ends).toLocaleDateString('es', { day: 'numeric', month: 'short' }).toUpperCase()));
-  txt.append(el('span', 'g-title', g.title || 'Sin título'), meta);
+  if (ends) meta.append(' · UNTIL ', el('b', null, new Date(ends).toLocaleDateString('en', { day: 'numeric', month: 'short' }).toUpperCase()));
+  txt.append(el('span', 'g-title', g.title || 'Untitled'), meta);
   card.append(txt);
   card.addEventListener('click', () => openLink(g.url));
   return card;
@@ -918,7 +922,7 @@ function dealRow(d) {
   row.title = d.title || '';
   row.append(
     el('span', 'd-chip', fmtDiscount(d.discount)),
-    el('span', 'd-title', d.title || 'Sin título'),
+    el('span', 'd-title', d.title || 'Untitled'),
     el('span', 'd-store', (d.store || '').toUpperCase()),
     el('span', 'd-price', fmtPrice(d.price)),
     el('span', 'd-old', fmtPrice(d.normalPrice)),
@@ -931,16 +935,16 @@ function paintAlerts(errMsg) {
   const a = state.running ? state.alerts : null;
   const free  = Array.isArray(a?.free)  ? a.free  : [];
   const deals = Array.isArray(a?.deals) ? a.deals : [];
-  const msg = !state.running ? 'Inicia el bot para ver juegos gratis y ofertas.' : errMsg;
+  const msg = !state.running ? 'Start the bot to see free games and deals.' : errMsg;
 
-  $('alerts-sub').textContent = !state.running ? 'EL BOT ESTÁ DORMIDO'
-    : !a ? 'SIN DATOS'
-    : `${free.length} GRATIS · ${deals.length} OFERTAS${Number.isFinite(a.everyHours) ? ` · CADA ${a.everyHours} H` : ''}`;
+  $('alerts-sub').textContent = !state.running ? 'THE BOT IS ASLEEP'
+    : !a ? 'NO DATA'
+    : `${free.length} FREE · ${deals.length} DEALS${Number.isFinite(a.everyHours) ? ` · EVERY ${a.everyHours} H` : ''}`;
 
   $('al-free').replaceChildren(...(a && free.length ? free.map(gameCard)
-    : [el('div', 'empty', msg || (a ? 'Ningún juego gratis ahora mismo.' : 'Cargando…'))]));
+    : [el('div', 'empty', msg || (a ? 'No free games right now.' : 'Cargando…'))]));
   $('al-deals').replaceChildren(...(a && deals.length ? deals.map(dealRow)
-    : [el('div', 'empty', a ? 'Sin ofertas por encima del mínimo.' : '—')]));
+    : [el('div', 'empty', a ? 'No deals above the minimum.' : '—')]));
 
   $('al-last').textContent = relTime(toTime(a?.lastCheck));
   $('al-next').textContent = relTime(toTime(a?.nextCheck));
@@ -965,7 +969,7 @@ function fillGuildConfig() {
   setOpt('al-enabled', !!g?.enabled);
   const ch = $('al-channel');
   const channels = Array.isArray(g?.channels) ? g.channels.filter(c => typeof c?.id === 'string') : [];
-  ch.replaceChildren(new Option('— sin canal —', ''), ...channels.map(c => new Option(`#${c.name || c.id}`, c.id)));
+  ch.replaceChildren(new Option('— no channel —', ''), ...channels.map(c => new Option(`#${c.name || c.id}`, c.id)));
   ch.value = channels.some(c => c.id === g?.channelId) ? g.channelId : '';
   $('al-min').value = Number.isFinite(g?.minDiscount) ? String(g.minDiscount) : '';
   ['al-enabled', 'al-channel', 'al-min', 'al-save'].forEach(id => { $(id).disabled = !g; });
@@ -979,27 +983,27 @@ $('al-save').addEventListener('click', async () => {
   const g = currentGuild();
   if (!g) return;
   const min = Number($('al-min').value);
-  if (!Number.isInteger(min) || min < 0 || min > 100) { setAlStatus('El descuento mínimo va de 0 a 100.', 'err'); $('al-min').focus(); return; }
+  if (!Number.isInteger(min) || min < 0 || min > 100) { setAlStatus('The minimum discount goes from 0 to 100.', 'err'); $('al-min').focus(); return; }
   $('al-save').disabled = true;
   const res = await window.ayame.alertsConfig({
     guildId: g.guildId, enabled: optOn('al-enabled'), channelId: $('al-channel').value || null, minDiscount: min,
   });
   $('al-save').disabled = false;
-  if (!res?.ok) { setAlStatus(res?.error ?? 'No se pudo guardar.', 'err'); return; }
+  if (!res?.ok) { setAlStatus(res?.error ?? 'Could not save.', 'err'); return; }
   if (res.data?.guildId === g.guildId) Object.assign(g, res.data);
   fillGuildConfig();
-  setAlStatus('Guardado.', 'ok');
+  setAlStatus('Saved.', 'ok');
 });
 
 $('al-check').addEventListener('click', async () => {
   const btn = $('al-check');
   btn.disabled = true;
-  btn.textContent = 'REVISANDO…';
-  setAlStatus('Buscando juegos gratis y ofertas…');
+  btn.textContent = 'CHECKING…';
+  setAlStatus('Looking for free games and deals…');
   const res = await window.ayame.alertsCheck();
-  btn.textContent = 'REVISAR AHORA';
+  btn.textContent = 'CHECK NOW';
   btn.disabled = false;
-  if (!res?.ok) { setAlStatus(res?.error ?? 'No se pudo revisar.', 'err'); return; }
+  if (!res?.ok) { setAlStatus(res?.error ?? 'Could not check.', 'err'); return; }
   const count = v => Array.isArray(v) ? v.length : Number.isFinite(v) ? v : 0;
   setAlStatus(`Revisado: ${count(res.data.free)} gratis · ${count(res.data.deals)} ofertas.`, 'ok');
   refreshAlerts();
@@ -1009,10 +1013,10 @@ $('al-check').addEventListener('click', async () => {
 // Cada fila: OK / AVISO / ERROR, o "—" si no se puede saber (bot dormido).
 const HEALTH_ROWS = [
   ['bot', 'BOT'], ['discord', 'DISCORD'], ['token', 'TOKEN'], ['node', 'NODE.JS'],
-  ['ytdlp', 'YT-DLP'], ['youtube', 'YOUTUBE'], ['ffmpeg', 'FFMPEG'], ['launcher', 'LAUNCHER · RAM / CPU'], ['botram', 'RAM DEL BOT'],
-  ['updlauncher', 'VERSIÓN DEL LAUNCHER'], ['updbot', 'VERSIÓN DEL BOT'],
+  ['ytdlp', 'YT-DLP'], ['youtube', 'YOUTUBE'], ['ffmpeg', 'FFMPEG'], ['launcher', 'LAUNCHER · RAM / CPU'], ['botram', 'BOT RAM'],
+  ['updlauncher', 'LAUNCHER VERSION'], ['updbot', 'BOT VERSION'],
 ];
-const CHIP_TEXT = { ok: 'OK', warn: 'AVISO', err: 'ERROR', off: '—' };
+const CHIP_TEXT = { ok: 'OK', warn: 'WARN', err: 'ERROR', off: '—' };
 
 HEALTH_ROWS.forEach(([key, name]) => {
   const row = el('div', 'hl-row off');
@@ -1021,13 +1025,13 @@ HEALTH_ROWS.forEach(([key, name]) => {
   txt.append(el('span', 'hl-name', name), el('span', 'hl-val', '—'));
   row.append(el('span', 'chip', '—'), txt);
   if (key === 'ytdlp') {
-    const b = el('button', 'btn-dark', 'ACTUALIZAR YT-DLP');
+    const b = el('button', 'btn-dark', 'UPDATE YT-DLP');
     b.id = 'ytdlp-btn';
     b.disabled = true;
     row.append(b);
   }
   if (key === 'updlauncher' || key === 'updbot') {
-    const b = el('button', 'btn-dark', 'ACTUALIZAR');
+    const b = el('button', 'btn-dark', 'UPDATE');
     b.id = `${key}-btn`;
     b.hidden = true;
     row.append(b);
@@ -1061,35 +1065,35 @@ let ytdlpBusy = false;
 function paintHealth() {
   const on = state.running && !state.busy;
   const h  = on ? state.health : null;
-  const later = 'Enciende el bot para verlo';
-  const update = 'Actualiza y reinicia el bot para verlo';
+  const later = 'Start the bot to see it';
+  const update = 'Update and restart the bot to see it';
   const has = k => !!h && Object.hasOwn(h, k);
 
   // Bot
-  if (state.busy) setHealth('bot', 'warn', state.running ? 'APAGANDO…' : 'DESPERTANDO…');
+  if (state.busy) setHealth('bot', 'warn', state.running ? 'SHUTTING DOWN…' : 'WAKING UP…');
   else if (state.running) {
     const ver = typeof h?.version === 'string' ? ` · ${h.version.startsWith('v') ? '' : 'v'}${h.version}` : '';
-    setHealth('bot', 'ok', `EN LÍNEA · ACTIVA ${formatUptime(Number.isFinite(h?.uptimeSec) ? Math.floor(h.uptimeSec) : state.uptime)}${ver}`);
-  } else setHealth('bot', 'warn', 'DORMIDA · pulsa ESTADO en Inicio');
+    setHealth('bot', 'ok', `ONLINE · UP ${formatUptime(Number.isFinite(h?.uptimeSec) ? Math.floor(h.uptimeSec) : state.uptime)}${ver}`);
+  } else setHealth('bot', 'warn', 'ASLEEP · press Start on Home');
 
   // Discord
   const user = typeof h?.user === 'string' ? h.user : (h?.user?.tag || h?.user?.username || '');
   const g = Number.isFinite(h?.guilds) ? h.guilds : null;
   if (!on) setHealth('discord', 'off', later);
-  else if (!h) setHealth('discord', 'warn', 'Esperando a la API del bot…');
-  else if (!user) setHealth('discord', 'warn', has('user') ? 'Conectando a Discord…' : update);
-  else setHealth('discord', 'ok', `${user}${g != null ? ` · ${g} servidor${g === 1 ? '' : 'es'}` : ''}`);
+  else if (!h) setHealth('discord', 'warn', 'Waiting for the bot API…');
+  else if (!user) setHealth('discord', 'warn', has('user') ? 'Connecting to Discord…' : update);
+  else setHealth('discord', 'ok', `${user}${g != null ? ` · ${g} server${g === 1 ? '' : 's'}` : ''}`);
 
   // Token (solo si existe; el valor nunca llega aquí)
-  if (state.hasToken == null) setHealth('token', 'off', 'Carpeta del bot no válida');
-  else setHealth('token', state.hasToken ? 'ok' : 'err', state.hasToken ? 'Guardado en el .env (no se muestra)' : 'Falta: ponlo en Ajustes');
+  if (state.hasToken == null) setHealth('token', 'off', 'Bot folder is not valid');
+  else setHealth('token', state.hasToken ? 'ok' : 'err', state.hasToken ? 'Saved in .env (never shown)' : 'Missing: add it in Settings');
 
   // Node
   if (!on || !h) setHealth('node', 'off', later);
   else if (typeof h.node !== 'string') setHealth('node', 'warn', update);
   else {
     const major = Number.parseInt(h.node.replace(/^v/, ''), 10);
-    setHealth('node', major >= 18 ? 'ok' : 'warn', major >= 18 ? h.node : `${h.node} · demasiado antigua (mín. 18)`);
+    setHealth('node', major >= 18 ? 'ok' : 'warn', major >= 18 ? h.node : `${h.node} · too old (min. 18)`);
   }
 
   // yt-dlp
@@ -1098,7 +1102,7 @@ function paintHealth() {
   else {
     // El bot manda { path, version, autoUpdate }; versiones viejas, solo el texto.
     const v = typeof h.ytdlp === 'string' ? h.ytdlp : h.ytdlp?.version;
-    if (typeof v !== 'string' || !v) setHealth('ytdlp', 'err', 'No encontrado');
+    if (typeof v !== 'string' || !v) setHealth('ytdlp', 'err', 'Not found');
     else {
       const age = ytdlpAgeDays(v);
       setHealth('ytdlp', age != null && age > 90 ? 'warn' : 'ok', age != null && age > 90 ? `${v} · antigua` : v);
@@ -1112,49 +1116,49 @@ function paintHealth() {
   else if (!yt) setHealth('youtube', 'warn', update);
   else if (yt.status === 'failing') {
     const why = yt.lastError?.reason ? ` · ${yt.lastError.reason}` : '';
-    setHealth('youtube', 'err', `ESTÁ FALLANDO${why} · pulsa ACTUALIZAR YT-DLP`);
-  } else if (yt.status === 'ok') setHealth('youtube', 'ok', 'Reproduce bien');
-  else setHealth('youtube', 'off', 'Aún no ha sonado nada');
+    setHealth('youtube', 'err', `FAILING${why} · press UPDATE YT-DLP`);
+  } else if (yt.status === 'ok') setHealth('youtube', 'ok', 'Playing fine');
+  else setHealth('youtube', 'off', 'Nothing played yet');
 
   // ffmpeg
   if (!on || !h) setHealth('ffmpeg', 'off', later);
   else if (!has('ffmpeg')) setHealth('ffmpeg', 'warn', update);
-  else if (typeof h.ffmpeg !== 'string' || !h.ffmpeg) setHealth('ffmpeg', 'err', 'No encontrado');
+  else if (typeof h.ffmpeg !== 'string' || !h.ffmpeg) setHealth('ffmpeg', 'err', 'Not found');
   else setHealth('ffmpeg', 'ok', h.ffmpeg);
 
   // Launcher y bot
   const L = state.launcherRes;
   if (!L) setHealth('launcher', 'off', '—');
   else setHealth('launcher', L.ram > 700 ? 'warn' : 'ok', `${L.ram} MB · CPU ${Number(L.cpu).toFixed(1)} %`);
-  if (!state.running || state.botRam == null) setHealth('botram', 'off', state.running ? 'Midiendo…' : later);
-  else setHealth('botram', state.botRam > 1024 ? 'warn' : 'ok', `${state.botRam} MB (con npm, yt-dlp y ffmpeg)`);
+  if (!state.running || state.botRam == null) setHealth('botram', 'off', state.running ? 'Measuring…' : later);
+  else setHealth('botram', state.botRam > 1024 ? 'warn' : 'ok', `${state.botRam} MB (with npm, yt-dlp and ffmpeg)`);
 
   paintUpdates();
 
   const rows = [...$('hl-grid').children];
   const n = cls => rows.filter(r => r.classList.contains(cls)).length;
   const [ok, warn, err] = [n('ok'), n('warn'), n('err')];
-  $('health-sub').textContent = `${ok} OK · ${warn} AVISO${warn === 1 ? '' : 'S'} · ${err} ERROR${err === 1 ? '' : 'ES'}`;
+  $('health-sub').textContent = `${ok} OK · ${warn} WARNING${warn === 1 ? '' : 'S'} · ${err} ERROR${err === 1 ? '' : 'S'}`;
 }
 
 $('ytdlp-btn').addEventListener('click', async () => {
   if (ytdlpBusy) return;
   ytdlpBusy = true;
   const b = $('ytdlp-btn');
-  b.textContent = 'ACTUALIZANDO…';
+  b.textContent = 'UPDATING…';
   paintHealth();
   const st = $('ytdlp-status');
-  st.textContent = 'Actualizando yt-dlp… puede tardar un minuto.';
+  st.textContent = 'Updating yt-dlp… it can take a minute.';
   st.className = '';
   const res = await window.ayame.updateYtdlp();
   ytdlpBusy = false;
-  b.textContent = 'ACTUALIZAR YT-DLP';
+  b.textContent = 'UPDATE YT-DLP';
   if (!res?.ok || res.data?.ok === false) {
-    st.textContent = `yt-dlp: ${res?.data?.message || res?.error || 'no se pudo actualizar'}`;
+    st.textContent = `yt-dlp: ${res?.data?.message || res?.error || 'could not update'}`;
     st.className = 'err';
   } else {
     const v = typeof res.data.version === 'string' ? res.data.version : '';
-    st.textContent = `yt-dlp ${v}${res.data.message ? ` · ${res.data.message}` : ' · actualizado'}`.trim();
+    st.textContent = `yt-dlp ${v}${res.data.message ? ` · ${res.data.message}` : ' · updated'}`.trim();
     st.className = 'ok';
     if (v && state.health) state.health.ytdlp = v;
   }
@@ -1171,12 +1175,12 @@ function triggerPlay() {
   const query = $('search-input').value.trim();
   if (!query || !state.running) return;
   window.ayame.play(query);
-  $('search-status').textContent = `Pedido: ${query}`;
-  toast('CANCIÓN PEDIDA');
+  $('search-status').textContent = `Requested: ${query}`;
+  toast('SONG REQUESTED');
   $('search-input').value = '';
   setTimeout(() => {
-    if ($('search-status').textContent.startsWith('Pedido:'))
-      $('search-status').textContent = 'Enviado. Esperando a que Ayame la ponga…';
+    if ($('search-status').textContent.startsWith('Requested:'))
+      $('search-status').textContent = 'Sent. Waiting for Ayame to play it…';
   }, 2000);
 }
 
@@ -1198,6 +1202,18 @@ function toast(text) {
 }
 setTimeout(() => $('splash')?.remove(), 1600);
 
+// ── Clock (Home and the status pill) ───────────────────────────────────────
+function paintClock() {
+  const d = new Date();
+  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const day = d.toLocaleDateString('en-US', { weekday: 'long', month: '2-digit', day: '2-digit' });
+  $('home-clock').textContent = hm;
+  $('home-date').textContent = day;
+  $('sp-clock').textContent = `${hm} · ${d.toLocaleDateString('en-US', { weekday: 'short', month: '2-digit', day: '2-digit' })}`;
+}
+paintClock();
+setInterval(paintClock, 10_000);
+
 // ── Actualizaciones: launcher (GitHub Releases) y bot (git) ────────────────
 // Solo la versión Tauri las tiene; en Electron las filas dicen que no.
 const upd = { launcher: null, bot: null, busy: null, warned: new Set() };
@@ -1206,37 +1222,37 @@ const CAN_UPDATE = typeof window.ayame.launcherUpdateCheck === 'function';
 function paintUpdates() {
   const lb = $('updlauncher-btn'), bb = $('updbot-btn');
   if (!CAN_UPDATE) {
-    setHealth('updlauncher', 'off', 'Solo en el launcher nuevo');
-    setHealth('updbot', 'off', 'Solo en el launcher nuevo');
+    setHealth('updlauncher', 'off', 'Only in the new launcher');
+    setHealth('updbot', 'off', 'Only in the new launcher');
     return;
   }
   const L = upd.launcher;
   lb.hidden = true;
-  if (upd.busy === 'launcher') setHealth('updlauncher', 'warn', 'DESCARGANDO… se cierra y vuelve a abrir solo');
-  else if (!L) setHealth('updlauncher', 'off', 'Mirando GitHub…');
-  else if (!L.ok) setHealth('updlauncher', 'off', L.error || 'No se pudo mirar');
+  if (upd.busy === 'launcher') setHealth('updlauncher', 'warn', 'DOWNLOADING… it closes and reopens by itself');
+  else if (!L) setHealth('updlauncher', 'off', 'Checking GitHub…');
+  else if (!L.ok) setHealth('updlauncher', 'off', L.error || 'Could not check');
   else if (L.available) {
-    setHealth('updlauncher', 'warn', `v${L.current} → v${L.latest} DISPONIBLE`);
+    setHealth('updlauncher', 'warn', `v${L.current} → v${L.latest} AVAILABLE`);
     lb.hidden = false;
-  } else setHealth('updlauncher', 'ok', `v${L.current} · AL DÍA`);
+  } else setHealth('updlauncher', 'ok', `v${L.current} · UP TO DATE`);
   lb.disabled = !!upd.busy;
 
   const B = upd.bot;
   bb.hidden = true;
   const ver = v => (v ? `v${v}` : '');
-  if (upd.busy === 'bot') setHealth('updbot', 'warn', 'ACTUALIZANDO… (mira Consola)');
-  else if (!B) setHealth('updbot', 'off', 'Mirando GitHub…');
-  else if (!B.ok) setHealth('updbot', 'off', B.error || 'No se pudo mirar');
+  if (upd.busy === 'bot') setHealth('updbot', 'warn', 'UPDATING… (see Console)');
+  else if (!B) setHealth('updbot', 'off', 'Checking GitHub…');
+  else if (!B.ok) setHealth('updbot', 'off', B.error || 'Could not check');
   else if (B.behind > 0) {
-    const what = B.latest && B.latest !== B.current ? `${ver(B.current)} → ${ver(B.latest)}` : `${B.behind} cambio${B.behind === 1 ? '' : 's'} nuevo${B.behind === 1 ? '' : 's'}`;
-    if (B.dirty || B.ahead > 0) setHealth('updbot', 'warn', `${what} · la carpeta tiene cambios propios: actualízala a mano`);
+    const what = B.latest && B.latest !== B.current ? `${ver(B.current)} → ${ver(B.latest)}` : `${B.behind} new change${B.behind === 1 ? '' : 's'}`;
+    if (B.dirty || B.ahead > 0) setHealth('updbot', 'warn', `${what} · the folder has local changes: update it by hand`);
     else {
-      setHealth('updbot', 'warn', `${what} DISPONIBLE · rama ${B.branch}`);
+      setHealth('updbot', 'warn', `${what} AVAILABLE · branch ${B.branch}`);
       bb.hidden = false;
     }
     const row = $('hl-grid').querySelector('[data-k="updbot"] .hl-val');
-    if (Array.isArray(B.changes) && B.changes.length) row.title = 'Novedades:\n• ' + B.changes.join('\n• ');
-  } else setHealth('updbot', 'ok', `${ver(B.current)} · AL DÍA · rama ${B.branch}`);
+    if (Array.isArray(B.changes) && B.changes.length) row.title = 'What is new:\n• ' + B.changes.join('\n• ');
+  } else setHealth('updbot', 'ok', `${ver(B.current)} · UP TO DATE · branch ${B.branch}`);
   bb.disabled = !!upd.busy;
 }
 
@@ -1252,8 +1268,8 @@ async function checkUpdates() {
   upd.launcher = L;
   upd.bot = B;
   paintHealth();
-  if (L?.ok && L.available) warnUpdate(`l${L.latest}`, `LAUNCHER v${L.latest} DISPONIBLE · MIRA SALUD`);
-  else if (B?.ok && B.behind > 0 && !B.dirty && !B.ahead) warnUpdate(`b${B.latest}${B.behind}`, 'BOT NUEVO DISPONIBLE · MIRA SALUD');
+  if (L?.ok && L.available) warnUpdate(`l${L.latest}`, `LAUNCHER v${L.latest} AVAILABLE · SEE HEALTH`);
+  else if (B?.ok && B.behind > 0 && !B.dirty && !B.ahead) warnUpdate(`b${B.latest}${B.behind}`, 'NEW BOT AVAILABLE · SEE HEALTH');
 }
 
 if (CAN_UPDATE) {
@@ -1261,11 +1277,11 @@ if (CAN_UPDATE) {
     if (upd.busy) return;
     upd.busy = 'launcher';
     paintHealth();
-    toast('BAJANDO EL LAUNCHER NUEVO…');
+    toast('DOWNLOADING THE NEW LAUNCHER…');
     const res = await window.ayame.launcherUpdateInstall();
     if (!res?.ok) {
       upd.busy = null;
-      toast(res?.error || 'NO SE PUDO ACTUALIZAR');
+      toast(res?.error || 'COULD NOT UPDATE');
       checkUpdates();
     }
     // Si fue bien, el launcher se cierra solo y el instalador lo vuelve a abrir.
@@ -1276,7 +1292,7 @@ if (CAN_UPDATE) {
     paintHealth();
     const res = await window.ayame.botUpdateApply(botDir());
     upd.busy = null;
-    toast(res?.ok ? 'BOT ACTUALIZADO' : (res?.error || 'NO SE PUDO ACTUALIZAR'));
+    toast(res?.ok ? 'BOT UPDATED' : (res?.error || 'COULD NOT UPDATE'));
     checkUpdates();
   });
   // Al abrir (después del arranque) y cada 3 horas.
@@ -1300,12 +1316,12 @@ async function welcomeCheck() {
   const res = await window.ayame.readEnv($('w-dir').value.trim());
   const txt = $('w-check-text');
   if (!res?.ok) {
-    txt.textContent = `✗ ${res?.error || 'No encuentro el bot ahí.'}`;
+    txt.textContent = `✗ ${res?.error || 'Bot not found there.'}`;
     txt.className = 'w-check err';
     $('w-token-box').hidden = true;
     return false;
   }
-  txt.textContent = res.hasToken ? '✓ Bot encontrado, con token guardado.' : '✓ Bot encontrado. Solo falta el token.';
+  txt.textContent = res.hasToken ? '✓ Bot found, token saved.' : '✓ Bot found. Only the token is missing.';
   txt.className = 'w-check ok';
   $('w-token-box').hidden = !!res.hasToken;
   return true;
@@ -1336,7 +1352,7 @@ $('w-done').addEventListener('click', async () => {
   localStorage.setItem(WELCOMED, '1');
   $('welcome').classList.add('out');
   setTimeout(() => $('welcome').classList.remove('show', 'out'), 400);
-  toast('¡TODO LISTO!');
+  toast('ALL SET!');
   if (settings.autoStart && !state.running) startBot();
 });
 

@@ -46,13 +46,13 @@ fn apply_tray(app: &AppHandle, enabled: bool) {
         return;
     }
     if !tray_supported() {
-        eprintln!("[Launcher] Sin bandeja: falta libayatana-appindicator3 (o libappindicator3).");
+        eprintln!("[Launcher] No tray: libayatana-appindicator3 (or libappindicator3) is missing.");
         return;
     }
     let build = || -> tauri::Result<()> {
-        let open = MenuItem::with_id(app, "open", "Abrir Ayame", true, None::<&str>)?;
+        let open = MenuItem::with_id(app, "open", "Open Ayame", true, None::<&str>)?;
         let sep = PredefinedMenuItem::separator(app)?;
-        let quit = MenuItem::with_id(app, "quit", "Salir (apaga el bot)", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "quit", "Quit (stops the bot)", true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &sep, &quit])?;
         let mut tray = TrayIconBuilder::with_id(TRAY_ID)
             .tooltip("Ayame")
@@ -75,7 +75,7 @@ fn apply_tray(app: &AppHandle, enabled: bool) {
         Ok(())
     };
     if let Err(e) = build() {
-        eprintln!("[Launcher] No se pudo crear el icono de la bandeja: {e}");
+        eprintln!("[Launcher] Could not create the tray icon: {e}");
     }
 }
 
@@ -104,7 +104,7 @@ fn apply_login_item(app: &AppHandle, open_at_login: bool) {
     let launcher = app.autolaunch();
     let res = if open_at_login { launcher.enable() } else { launcher.disable() };
     if let Err(e) = res {
-        eprintln!("[Launcher] No se pudo cambiar \"abrir con Windows\": {e}");
+        eprintln!("[Launcher] Could not change \"open with Windows\": {e}");
     }
 }
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -138,7 +138,7 @@ fn bot_play(state: State<AppState>, query: Option<Value>) {
 async fn on_bot(state: State<'_, AppState>, f: impl FnOnce(&bot::BotManager) -> Value + Send + 'static) -> Result<Value, ()> {
     let bot = state.bot.clone();
     Ok(tauri::async_runtime::spawn_blocking(move || f(&bot)).await.unwrap_or_else(|e| {
-        json!({ "ok": false, "code": "failed", "error": format!("Sin respuesta del bot ({e}).") })
+        json!({ "ok": false, "code": "failed", "error": format!("No answer from the bot ({e}).") })
     }))
 }
 
@@ -207,7 +207,7 @@ fn save_settings(app: AppHandle, data: Option<Value>) {
     apply_login_item(&app, clean["openAtLogin"] == true);
 }
 
-const NOT_BOT_DIR: &str = "Esa carpeta no es la del bot (falta package.json).";
+const NOT_BOT_DIR: &str = "That folder is not the bot's (package.json is missing).";
 
 /// `env-read` → { ok, exists, hasToken, values } o { ok: false, error }.
 #[tauri::command]
@@ -257,7 +257,7 @@ impl Drop for UpdateGuard {
 }
 
 fn busy_update() -> Value {
-    json!({ "ok": false, "code": "busy", "error": "Ya se está actualizando." })
+    json!({ "ok": false, "code": "busy", "error": "Already updating." })
 }
 
 /// ¿Hay launcher nuevo en GitHub?
@@ -281,9 +281,9 @@ async fn launcher_update_install(app: AppHandle, state: State<'_, AppState>) -> 
             Err(e) => return e,
         };
         if let Err(e) = updater::run_setup_after_exit(&setup) {
-            return json!({ "ok": false, "code": "failed", "error": format!("No se pudo abrir el instalador: {e}") });
+            return json!({ "ok": false, "code": "failed", "error": format!("Could not open the installer: {e}") });
         }
-        bot.log_line(format!("[Launcher] ⬆ Actualizando el launcher a la v{version}. Se vuelve a abrir solo en unos segundos.\n"));
+        bot.log_line(format!("[Launcher] ⬆ Updating the launcher to v{version}. It reopens by itself in a few seconds.\n"));
         // Dejar que la ventana pinte el aviso antes de cerrarse.
         std::thread::sleep(Duration::from_millis(1200));
         bot.quit();
@@ -304,7 +304,7 @@ async fn bot_update_check(state: State<'_, AppState>, dir: Option<Value>) -> Res
     let bot = state.bot.clone();
     Ok(tauri::async_runtime::spawn_blocking(move || match update_dir(&bot, dir.as_ref()) {
         Some(d) => updater::bot_check(&d),
-        None => json!({ "ok": false, "code": "nodir", "error": "Elige la carpeta del bot en Ajustes." }),
+        None => json!({ "ok": false, "code": "nodir", "error": "Pick the bot folder in Settings." }),
     })
     .await
     .unwrap_or_else(|_| busy_update()))
@@ -319,33 +319,33 @@ async fn bot_update_apply(state: State<'_, AppState>, dir: Option<Value>) -> Res
     Ok(tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
         let Some(d) = update_dir(&bot, dir.as_ref()) else {
-            return json!({ "ok": false, "code": "nodir", "error": "Elige la carpeta del bot en Ajustes." });
+            return json!({ "ok": false, "code": "nodir", "error": "Pick the bot folder in Settings." });
         };
         let was_running = bot.is_running();
         if was_running {
             match bot.music_playing() {
                 Some(false) => {}
                 Some(true) => {
-                    return json!({ "ok": false, "code": "playing", "error": "Está sonando música. Actualiza cuando acabe (o para la música)." })
+                    return json!({ "ok": false, "code": "playing", "error": "Music is playing. Update when it ends (or stop the music)." })
                 }
-                None => return json!({ "ok": false, "code": "busy", "error": "El bot aún está arrancando. Prueba en unos segundos." }),
+                None => return json!({ "ok": false, "code": "busy", "error": "The bot is still starting. Try again in a few seconds." }),
             }
         }
         if was_running {
-            bot.log_line("[Launcher] Apagando el bot para actualizarlo...\n".into());
+            bot.log_line("[Launcher] Stopping the bot to update it...\n".into());
             if !bot.stop_and_wait(Duration::from_secs(20)) {
-                return json!({ "ok": false, "code": "failed", "error": "El bot no se apagó. Prueba otra vez." });
+                return json!({ "ok": false, "code": "failed", "error": "The bot did not stop. Try again." });
             }
         }
         let log = |t: String| bot.log_line(t);
         let res = updater::bot_pull(&d, &log);
         let out = match &res {
             Ok(()) => {
-                bot.log_line("[Launcher] ✅ Bot actualizado.\n".into());
+                bot.log_line("[Launcher] ✅ Bot updated.\n".into());
                 json!({ "ok": true })
             }
             Err(e) => {
-                bot.log_line(format!("[Launcher] ❌ No se pudo actualizar el bot: {e}\n"));
+                bot.log_line(format!("[Launcher] ❌ Could not update the bot: {e}\n"));
                 json!({ "ok": false, "code": "failed", "error": e })
             }
         };
@@ -423,5 +423,5 @@ fn main() {
             ui_log,
         ])
         .run(tauri::generate_context!())
-        .expect("no se pudo abrir el launcher");
+        .expect("could not open the launcher");
 }

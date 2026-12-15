@@ -89,7 +89,7 @@ fn first_truthy<'a>(body: &'a Value, keys: &[&str]) -> Option<&'a Value> {
 }
 
 pub fn no_api() -> Value {
-    json!({ "ok": false, "code": "offline", "error": "El bot no está encendido o su API aún no responde." })
+    json!({ "ok": false, "code": "offline", "error": "The bot is not running or its API is not answering yet." })
 }
 
 /// apiCall() de main.js: llamada a la API para la ventana. Siempre devuelve
@@ -100,24 +100,24 @@ pub fn call(info: Option<ApiInfo>, method: &str, route: &str, body: Option<&Valu
     let Some(info) = info else { return no_api() };
     match request(&info, method, route, body, timeout) {
         Ok((status, res)) => result(status, res),
-        Err(e) => json!({ "ok": false, "code": "failed", "error": format!("Sin respuesta del bot ({e}).") }),
+        Err(e) => json!({ "ok": false, "code": "failed", "error": format!("No answer from the bot ({e}).") }),
     }
 }
 
 /// Lo que devuelve apiCall() para una respuesta con este código y este cuerpo.
 fn result(status: u16, body: Value) -> Value {
     if status == 404 {
-        return json!({ "ok": false, "code": "missing", "error": "Esta versión del bot no lo tiene: actualiza y reinicia el bot." });
+        return json!({ "ok": false, "code": "missing", "error": "This bot version does not have it: update and restart the bot." });
     }
     if status == 409 {
-        let msg = first_truthy(&body, &["message", "error"]).cloned().unwrap_or_else(|| json!("Ya se está haciendo."));
+        let msg = first_truthy(&body, &["message", "error"]).cloned().unwrap_or_else(|| json!("Already in progress."));
         return json!({ "ok": false, "code": "busy", "error": msg });
     }
     // En JavaScript una lista también es un objeto.
     if status != 200 || !(body.is_object() || body.is_array()) {
         let error = match first_truthy(&body, &["error", "message"]) {
             Some(Value::String(s)) => s.encode_utf16().take(300).collect::<Vec<_>>(),
-            _ => format!("El bot respondió {status}.").encode_utf16().collect(),
+            _ => format!("The bot answered {status}.").encode_utf16().collect(),
         };
         return json!({ "ok": false, "code": "failed", "error": String::from_utf16_lossy(&error) });
     }
@@ -206,11 +206,11 @@ mod tests {
         assert_eq!(result(404, Value::Null)["code"], "missing");
         assert_eq!(result(409, json!({ "message": "ya", "error": "x" }))["error"], "ya");
         assert_eq!(result(409, json!({ "message": "", "error": "x" }))["error"], "x");
-        assert_eq!(result(409, Value::Null)["error"], "Ya se está haciendo.");
+        assert_eq!(result(409, Value::Null)["error"], "Already in progress.");
         assert_eq!(result(500, json!({ "error": "roto" })), json!({ "ok": false, "code": "failed", "error": "roto" }));
         assert_eq!(result(500, json!({ "error": "x".repeat(400) }))["error"].as_str().unwrap().len(), 300);
-        assert_eq!(result(500, json!({ "error": 3 }))["error"], "El bot respondió 500.");
-        assert_eq!(result(200, Value::Null)["error"], "El bot respondió 200.");
+        assert_eq!(result(500, json!({ "error": 3 }))["error"], "The bot answered 500.");
+        assert_eq!(result(200, Value::Null)["error"], "The bot answered 200.");
         assert_eq!(result(200, json!("texto"))["code"], "failed");
         assert_eq!(call(None, "GET", "/alerts", None, TIMEOUT), no_api());
     }

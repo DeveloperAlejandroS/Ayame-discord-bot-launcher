@@ -136,7 +136,7 @@ impl BotManager {
         }
         let Some(dir) = crate::settings::bot_dir_arg(dir_arg) else {
             drop(i);
-            self.log(format!("[Launcher] ❌ \"{}\" no es una carpeta del bot (falta package.json).\n", js_text(dir_arg)), "stderr");
+            self.log(format!("[Launcher] ❌ \"{}\" is not a bot folder (package.json is missing).\n", js_text(dir_arg)), "stderr");
             let _ = self.app.emit("bot-stopped", 1);
             return;
         };
@@ -153,7 +153,7 @@ impl BotManager {
             }
             if busy {
                 drop(i);
-                me.log("[Launcher] ❌ Ya hay un bot de esta carpeta encendido fuera del launcher. Ciérralo antes (dos bots con el mismo token se pisan).\n", "stderr");
+                me.log("[Launcher] ❌ A bot from this folder is already running outside the launcher. Close it first (two bots with the same token clash).\n", "stderr");
                 let _ = me.app.emit("bot-stopped", 1);
                 return;
             }
@@ -201,7 +201,7 @@ impl BotManager {
             Err(e) => {
                 i.started = None;
                 drop(i);
-                self.log(format!("[Launcher] ❌ No se pudo arrancar el bot: {e}\n"), "stderr");
+                self.log(format!("[Launcher] ❌ Could not start the bot: {e}\n"), "stderr");
                 let _ = self.app.emit("bot-stopped", e.raw_os_error().map(|c| -c).unwrap_or(1));
                 return;
             }
@@ -427,7 +427,7 @@ impl BotManager {
             let query = i.play_requests.pop_front().unwrap_or_default();
             drop(i);
             if let Err(e) = std::fs::write(&file, query) {
-                me.log(format!("[Launcher] ❌ No se pudo enviar la canción: {e}\n"), "stderr");
+                me.log(format!("[Launcher] ❌ Could not send the song: {e}\n"), "stderr");
             }
         });
     }
@@ -503,7 +503,7 @@ fn invalid(error: &str) -> Value {
 /// CONTROL_ACTIONS de main.js: el cuerpo de /control para esta acción, o el
 /// error que se devuelve a la ventana sin llamar al bot.
 fn control_body(action: Option<&Value>, opts: Option<&Value>, filters: &[String]) -> Result<Value, Value> {
-    let Some(action) = action.and_then(Value::as_str) else { return Err(invalid("Acción no válida.")) };
+    let Some(action) = action.and_then(Value::as_str) else { return Err(invalid("Invalid action.")) };
     let get = |k: &str| opts.and_then(|o| o.as_object()).and_then(|o| o.get(k));
     let args: Option<Value> = match action {
         "skip" | "stop" | "pause" | "resume" | "replay" | "clear" => Some(json!({})),
@@ -523,9 +523,9 @@ fn control_body(action: Option<&Value>, opts: Option<&Value>, filters: &[String]
             _ => None,
         },
         "autoplay" => get("enabled").filter(|v| v.is_boolean()).map(|v| json!({ "enabled": v })),
-        _ => return Err(invalid("Acción no válida.")),
+        _ => return Err(invalid("Invalid action.")),
     };
-    let Some(Value::Object(args)) = args else { return Err(invalid("Valor no válido.")) };
+    let Some(Value::Object(args)) = args else { return Err(invalid("Invalid value.")) };
     let mut body = serde_json::Map::new();
     body.insert("action".into(), json!(action));
     body.extend(args);
@@ -539,25 +539,25 @@ fn control_body(action: Option<&Value>, opts: Option<&Value>, filters: &[String]
 pub fn alerts_config_body(cfg: Option<&Value>) -> Result<Value, Value> {
     let get = |k: &str| cfg.and_then(|o| o.as_object()).and_then(|o| o.get(k));
     if !is_snowflake(get("guildId")) {
-        return Err(invalid("Servidor no válido."));
+        return Err(invalid("Invalid server."));
     }
     let mut body = serde_json::Map::new();
     body.insert("guildId".into(), get("guildId").cloned().unwrap_or_default());
     // Un campo que no llega es `undefined` en main.js: no se toca.
     if let Some(v) = get("enabled") {
         if !v.is_boolean() {
-            return Err(invalid("Valor no válido."));
+            return Err(invalid("Invalid value."));
         }
         body.insert("enabled".into(), v.clone());
     }
     if let Some(v) = get("channelId") {
         if !v.is_null() && !is_snowflake(Some(v)) {
-            return Err(invalid("Canal no válido."));
+            return Err(invalid("Invalid channel."));
         }
         body.insert("channelId".into(), v.clone());
     }
     if let Some(v) = get("minDiscount") {
-        let Some(v) = int_in(Some(v), 0.0, 100.0) else { return Err(invalid("El descuento mínimo va de 0 a 100.")) };
+        let Some(v) = int_in(Some(v), 0.0, 100.0) else { return Err(invalid("The minimum discount goes from 0 to 100.")) };
         body.insert("minDiscount".into(), v.clone());
     }
     Ok(Value::Object(body))
@@ -622,7 +622,7 @@ mod tests {
         assert_eq!(b(json!("skip"), json!({ "guildId": "12" })).unwrap(), json!({ "action": "skip" }));
         assert_eq!(control_body(Some(&json!("pause")), None, &f).unwrap(), json!({ "action": "pause" }));
         assert_eq!(b(json!("volume"), json!({ "value": 150 })).unwrap(), json!({ "action": "volume", "value": 150 }));
-        assert_eq!(b(json!("volume"), json!({ "value": 201 })).unwrap_err()["error"], "Valor no válido.");
+        assert_eq!(b(json!("volume"), json!({ "value": 201 })).unwrap_err()["error"], "Invalid value.");
         assert_eq!(b(json!("volume"), json!({ "value": 1.5 })).unwrap_err()["code"], "invalid");
         assert_eq!(b(json!("seek"), json!({ "seconds": 12.9 })).unwrap(), json!({ "action": "seek", "seconds": 12 }));
         assert!(b(json!("seek"), json!({ "seconds": -1 })).is_err());
@@ -636,23 +636,23 @@ mod tests {
         assert!(b(json!("filter"), json!({})).is_err());
         assert_eq!(b(json!("autoplay"), json!({ "enabled": false })).unwrap(), json!({ "action": "autoplay", "enabled": false }));
         assert!(b(json!("autoplay"), json!({ "enabled": 1 })).is_err());
-        assert_eq!(b(json!("hack"), json!({})).unwrap_err()["error"], "Acción no válida.");
-        assert_eq!(b(json!("toString"), json!({})).unwrap_err()["error"], "Acción no válida.");
-        assert_eq!(control_body(None, None, &f).unwrap_err()["error"], "Acción no válida.");
+        assert_eq!(b(json!("hack"), json!({})).unwrap_err()["error"], "Invalid action.");
+        assert_eq!(b(json!("toString"), json!({})).unwrap_err()["error"], "Invalid action.");
+        assert_eq!(control_body(None, None, &f).unwrap_err()["error"], "Invalid action.");
     }
 
     #[test]
     fn avisos_e_historial() {
         let c = |v: Value| alerts_config_body(Some(&v));
-        assert_eq!(c(json!({ "guildId": "x" })).unwrap_err()["error"], "Servidor no válido.");
+        assert_eq!(c(json!({ "guildId": "x" })).unwrap_err()["error"], "Invalid server.");
         assert_eq!(c(json!({ "guildId": "123456" })).unwrap(), json!({ "guildId": "123456" }));
         assert_eq!(
             c(json!({ "guildId": "123456", "enabled": true, "channelId": null, "minDiscount": 50, "otro": 1 })).unwrap(),
             json!({ "guildId": "123456", "enabled": true, "channelId": null, "minDiscount": 50 })
         );
-        assert_eq!(c(json!({ "guildId": "123456", "enabled": null })).unwrap_err()["error"], "Valor no válido.");
-        assert_eq!(c(json!({ "guildId": "123456", "channelId": "abc" })).unwrap_err()["error"], "Canal no válido.");
-        assert_eq!(c(json!({ "guildId": "123456", "minDiscount": 101 })).unwrap_err()["error"], "El descuento mínimo va de 0 a 100.");
+        assert_eq!(c(json!({ "guildId": "123456", "enabled": null })).unwrap_err()["error"], "Invalid value.");
+        assert_eq!(c(json!({ "guildId": "123456", "channelId": "abc" })).unwrap_err()["error"], "Invalid channel.");
+        assert_eq!(c(json!({ "guildId": "123456", "minDiscount": 101 })).unwrap_err()["error"], "The minimum discount goes from 0 to 100.");
         assert!(alerts_config_body(None).is_err());
         assert_eq!(history_limit(Some(&json!(40))), 40);
         assert_eq!(history_limit(Some(&json!(0))), 30);

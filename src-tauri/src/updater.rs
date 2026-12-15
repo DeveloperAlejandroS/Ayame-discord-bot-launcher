@@ -103,7 +103,7 @@ fn latest_release() -> Result<Option<Release>, String> {
         }
         // Aún no hay ninguna release publicada.
         Err(ureq::Error::Status(404, _)) => Ok(None),
-        Err(ureq::Error::Status(code, _)) => Err(format!("GitHub respondió {code}")),
+        Err(ureq::Error::Status(code, _)) => Err(format!("GitHub answered {code}")),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -120,7 +120,7 @@ pub fn launcher_check(current: &str) -> Value {
             "page": r.page,
         }),
         Ok(None) => json!({ "ok": true, "current": current, "latest": null, "available": false }),
-        Err(e) => fail("offline", format!("No se pudo mirar GitHub: {e}")),
+        Err(e) => fail("offline", format!("Could not check GitHub: {e}")),
     }
 }
 
@@ -128,24 +128,24 @@ pub fn launcher_check(current: &str) -> Value {
 pub fn download_setup(current: &str) -> Result<(PathBuf, String), Value> {
     let r = match latest_release() {
         Ok(Some(r)) => r,
-        Ok(None) => return Err(fail("none", "No hay ninguna versión publicada.")),
-        Err(e) => return Err(fail("offline", format!("No se pudo mirar GitHub: {e}"))),
+        Ok(None) => return Err(fail("none", "No version has been published.")),
+        Err(e) => return Err(fail("offline", format!("Could not check GitHub: {e}"))),
     };
     if !is_newer(&r.version, current) {
-        return Err(fail("uptodate", "Ya tienes la última versión."));
+        return Err(fail("uptodate", "You already have the latest version."));
     }
     if r.size > MAX_SETUP {
-        return Err(fail("failed", "El instalador es demasiado grande."));
+        return Err(fail("failed", "The installer is too large."));
     }
-    let res = agent().get(&r.url).call().map_err(|e| fail("offline", format!("No se pudo bajar: {e}")))?;
+    let res = agent().get(&r.url).call().map_err(|e| fail("offline", format!("Could not download: {e}")))?;
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut std::io::Read::take(res.into_reader(), MAX_SETUP + 1), &mut bytes)
-        .map_err(|e| fail("offline", format!("Se cortó la descarga: {e}")))?;
+        .map_err(|e| fail("offline", format!("The download was cut: {e}")))?;
     if bytes.len() as u64 > MAX_SETUP || (r.size > 0 && bytes.len() as u64 != r.size) || !bytes.starts_with(b"MZ") {
-        return Err(fail("failed", "La descarga llegó incompleta. Prueba otra vez."));
+        return Err(fail("failed", "The download is incomplete. Try again."));
     }
     let path = std::env::temp_dir().join(format!("ayame-launcher-{}-setup.exe", r.version));
-    std::fs::write(&path, &bytes).map_err(|e| fail("failed", format!("No se pudo guardar: {e}")))?;
+    std::fs::write(&path, &bytes).map_err(|e| fail("failed", format!("Could not save: {e}")))?;
     Ok((path, r.version))
 }
 
@@ -180,7 +180,7 @@ pub fn run_setup_after_exit(setup: &Path) -> Result<(), String> {
 
 #[cfg(not(windows))]
 pub fn run_setup_after_exit(_setup: &Path) -> Result<(), String> {
-    Err("La actualización automática es solo para Windows.".into())
+    Err("Auto-update is Windows only.".into())
 }
 
 // ── Bot (git) ────────────────────────────────────────────────────────────────
@@ -189,12 +189,12 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut c = Command::new("git");
     c.arg("-C").arg(dir).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
     crate::bot::hidden(&mut c);
-    let out = c.output().map_err(|e| format!("git no está disponible ({e})"))?;
+    let out = c.output().map_err(|e| format!("git is not available ({e})"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.is_empty() { format!("git {} falló", args.first().unwrap_or(&"")) } else { err })
+        Err(if err.is_empty() { format!("git {} failed", args.first().unwrap_or(&"")) } else { err })
     }
 }
 
@@ -210,7 +210,7 @@ fn upstream(dir: &Path) -> Result<String, String> {
     }
     let branch = git(dir, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch == "HEAD" {
-        return Err("La carpeta del bot no está en ninguna rama.".into());
+        return Err("The bot folder is not on any branch.".into());
     }
     Ok(format!("origin/{branch}"))
 }
@@ -218,7 +218,7 @@ fn upstream(dir: &Path) -> Result<String, String> {
 /// { ok, branch, behind, ahead, dirty, current, latest, changes: [..] }
 pub fn bot_check(dir: &Path) -> Value {
     if !dir.join(".git").exists() {
-        return fail("nogit", "La carpeta del bot no es un clon de git: no se puede actualizar sola.");
+        return fail("nogit", "The bot folder is not a git clone: it cannot update by itself.");
     }
     let up = match upstream(dir) {
         Ok(u) => u,
@@ -226,7 +226,7 @@ pub fn bot_check(dir: &Path) -> Value {
     };
     let (remote, branch) = up.split_once('/').unwrap_or(("origin", up.as_str()));
     if let Err(e) = git(dir, &["fetch", "--quiet", remote, branch]) {
-        return fail("offline", format!("No se pudo mirar GitHub: {e}"));
+        return fail("offline", format!("Could not check GitHub: {e}"));
     }
     let count = |range: &str| git(dir, &["rev-list", "--count", range]).ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
     let behind = count(&format!("HEAD..{up}"));
@@ -253,12 +253,12 @@ pub fn bot_check(dir: &Path) -> Value {
 /// que estar apagado. Devuelve las líneas para el registro.
 pub fn bot_pull(dir: &Path, log: &dyn Fn(String)) -> Result<(), String> {
     let before = git(dir, &["rev-parse", "HEAD"])?;
-    log("[Launcher] ⬇ Bajando la versión nueva del bot (git pull)...\n".into());
+    log("[Launcher] ⬇ Downloading the new bot version (git pull)...\n".into());
     git(dir, &["pull", "--ff-only", "--quiet"])?;
     let after = git(dir, &["rev-parse", "HEAD"])?;
     let changed = git(dir, &["diff", "--name-only", &before, &after]).unwrap_or_default();
     if changed.lines().any(|f| f == "package-lock.json" || f == "package.json") {
-        log("[Launcher] 📦 Instalando dependencias nuevas (npm ci)...\n".into());
+        log("[Launcher] 📦 Installing new dependencies (npm ci)...\n".into());
         npm_ci(dir)?;
     }
     Ok(())
@@ -280,13 +280,13 @@ fn npm_ci(dir: &Path) -> Result<(), String> {
     };
     c.current_dir(dir).stdin(Stdio::null());
     crate::bot::hidden(&mut c);
-    let out = c.output().map_err(|e| format!("npm no está disponible ({e})"))?;
+    let out = c.output().map_err(|e| format!("npm is not available ({e})"))?;
     if out.status.success() {
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
         let tail: Vec<&str> = err.lines().rev().take(6).collect();
-        Err(format!("npm ci falló: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" / ")))
+        Err(format!("npm ci failed: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" / ")))
     }
 }
 

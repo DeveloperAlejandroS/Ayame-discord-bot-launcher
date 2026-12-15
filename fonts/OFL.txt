@@ -1,0 +1,4 @@
+Fredoka, Poppins and JetBrains Mono are licensed under the SIL Open Font License 1.1.
+https://openfontlicense.org
+Fredoka: Copyright 2016 The Fredoka Project Authors. Poppins: Copyright 2020 The Poppins Project Authors.
+JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors.
