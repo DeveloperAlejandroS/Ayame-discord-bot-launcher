@@ -172,8 +172,16 @@ impl BotManager {
         i.play_requests.clear();
         let _ = std::fs::remove_file(dir.join(".play-trigger"));
 
+        // `"start": "node src/index.js"`: run node straight away. Going through
+        // cmd.exe + npm costs two extra processes (~50 MB) for the whole session.
+        let direct = node_entry(&dir);
         #[cfg(windows)]
-        let mut cmd = {
+        let mut cmd = if let Some(entry) = &direct {
+            let mut c = Command::new("node");
+            c.arg(entry);
+            c.env("AYAME_LAUNCHER", "1");
+            c
+        } else {
             // npm es un .cmd y solo se lanza a través de cmd.exe. La orden es fija
             // (la carpeta va en current_dir), así que no entra texto del usuario.
             let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
@@ -185,8 +193,11 @@ impl BotManager {
         #[cfg(unix)]
         let mut cmd = {
             use std::os::unix::process::CommandExt;
-            let mut c = Command::new("npm");
-            c.arg("start").process_group(0); // grupo propio: npm y node se paran juntos
+            let mut c = match &direct {
+                Some(entry) => { let mut c = Command::new("node"); c.arg(entry); c }
+                None => { let mut c = Command::new("npm"); c.arg("start"); c }
+            };
+            c.process_group(0); // grupo propio: se paran juntos
             c
         };
         cmd.current_dir(&dir)
@@ -610,9 +621,39 @@ fn force_kill(pid: u32) {
     signal_group(pid, true);
 }
 
+/// The file of a plain `"start": "node <file>.js"` script, if it lives inside `dir`.
+pub(crate) fn node_entry(dir: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("package.json")).ok()?;
+    let pkg: Value = serde_json::from_str(&text).ok()?;
+    let entry = start_entry(pkg.get("scripts")?.get("start")?.as_str()?)?;
+    dir.join(&entry).is_file().then_some(entry)
+}
+
+fn start_entry(script: &str) -> Option<String> {
+    let mut parts = script.split_whitespace();
+    if parts.next()? != "node" { return None; }
+    let file = parts.next()?;
+    if parts.next().is_some() { return None; }
+    let ok = (file.ends_with(".js") || file.ends_with(".mjs") || file.ends_with(".cjs"))
+        && !file.starts_with('-') && !file.starts_with('/') && !file.starts_with('\\')
+        && !file.contains(':') && !file.split(['/', '\\']).any(|p| p == "..")
+        && file.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'/' | b'\\' | b'.' | b'-' | b'_'));
+    ok.then(|| file.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arranque_directo() {
+        assert_eq!(start_entry("node src/index.js").as_deref(), Some("src/index.js"));
+        assert_eq!(start_entry("node --watch src/index.js"), None);
+        assert_eq!(start_entry("node ../x.js"), None);
+        assert_eq!(start_entry("node C:/x.js"), None);
+        assert_eq!(start_entry("node src/index.js && rm -rf"), None);
+        assert_eq!(start_entry("npm run x"), None);
+    }
 
     #[test]
     fn control_como_main_js() {
