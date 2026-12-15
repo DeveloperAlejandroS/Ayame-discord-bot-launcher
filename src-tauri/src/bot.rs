@@ -1,7 +1,8 @@
 // El proceso del bot y todo lo que main.js (Electron) hace alrededor de él:
 // arrancar con `npm start`, reenviar su salida a la ventana, pararlo sin cortar
 // en seco (para que salga del canal de voz), contar canciones y saltos, pedir
-// canciones por .play-trigger, consultar la API local cada 2 s y medir RAM/CPU.
+// canciones por .play-trigger, consultar la API local cada 2 s, las llamadas a la
+// API que pide la ventana (control, historial, avisos, yt-dlp) y medir RAM/CPU.
 // Los eventos y sus datos son los mismos que en Electron:
 //   bot-log { text, stream } · bot-started · bot-stopped código
 //   resource-update { bot, launcher, uptime, songs, skips } · bot-status { health, status }
@@ -17,12 +18,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::api::{self, ApiInfo};
+use crate::settings::truthy;
 use crate::resources::Monitor;
 
 const STOP_GRACE: Duration = Duration::from_secs(5);
 const POLL_EVERY: Duration = Duration::from_secs(2);
 const TRIGGER_EVERY: Duration = Duration::from_millis(250);
-const CONTROL_ACTIONS: &[&str] = &["pause", "resume", "skip", "stop", "autoplay"];
+/// Posición más alta de la cola que se acepta en remove y move.
+const MAX_POS: f64 = 10_000.0;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -30,6 +33,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 struct Inner {
     pid: Option<u32>,
     stdin: Option<ChildStdin>,
+    starting: bool,         // comprobando si ya hay otro bot de esa carpeta
     stopping: bool,         // Stop pulsado, esperando a que el bot cierre
     quitting: bool,         // se sale del launcher en cuanto el bot cierre
     started: Option<(Instant, i64)>, // arranque: reloj monotónico y ms desde 1970
@@ -38,6 +42,7 @@ struct Inner {
     songs: u64,
     skips: u64,
     api: Option<ApiInfo>,   // { port, token } de la sesión actual
+    filters: Vec<String>,   // filtros que anunció el bot en el último /status
     play_requests: VecDeque<String>,
 }
 
@@ -120,10 +125,13 @@ impl BotManager {
         });
     }
 
-    /// `bot-start`: arranca `npm start` en la carpeta elegida.
+    /// `bot-start`: arranca `npm start` en la carpeta elegida. Antes se mira si
+    /// ya hay un bot de esa carpeta encendido fuera del launcher (otra terminal,
+    /// otro launcher): dos bots con el mismo token se pisan. La comprobación va
+    /// en otro hilo para no congelar la ventana (tarda hasta 1 s).
     pub fn start(&self, dir_arg: Option<&Value>) {
         let mut i = self.lock();
-        if i.pid.is_some() {
+        if i.pid.is_some() || i.starting {
             return;
         }
         let Some(dir) = crate::settings::bot_dir_arg(dir_arg) else {
@@ -132,7 +140,29 @@ impl BotManager {
             let _ = self.app.emit("bot-stopped", 1);
             return;
         };
+        i.starting = true;
+        drop(i);
 
+        let me = self.clone();
+        thread::spawn(move || {
+            let busy = api::other_bot_running(&dir);
+            let mut i = me.lock();
+            i.starting = false;
+            if i.pid.is_some() {
+                return;
+            }
+            if busy {
+                drop(i);
+                me.log("[Launcher] ❌ Ya hay un bot de esta carpeta encendido fuera del launcher. Ciérralo antes (dos bots con el mismo token se pisan).\n", "stderr");
+                let _ = me.app.emit("bot-stopped", 1);
+                return;
+            }
+            me.spawn_bot(i, dir);
+        });
+    }
+
+    /// Lanza `npm start` (el resto de bot-start en main.js).
+    fn spawn_bot(&self, mut i: std::sync::MutexGuard<'_, Inner>, dir: PathBuf) {
         i.dir = Some(dir.clone());
         i.started = Some((Instant::now(), now_ms()));
         i.api = None;
@@ -197,6 +227,7 @@ impl BotManager {
                 i.stopping = false;
                 i.started = None;
                 i.api = None;
+                i.filters.clear();
                 i.quitting
             };
             let _ = me.app.emit("bot-stopped", code);
@@ -291,32 +322,33 @@ impl BotManager {
         self.log(format!("[Launcher] Requesting: !play {clean}\n"), "stdout");
     }
 
-    /// `bot-control`: pausa, reanudar, saltar, detener y autoplay por la API.
+    /// { port, token } si se puede llamar a la API (`!botProcess || stopping || !api` en main.js).
+    fn api_ready(&self) -> Option<ApiInfo> {
+        let i = self.lock();
+        if i.pid.is_none() || i.stopping {
+            return None;
+        }
+        i.api.clone()
+    }
+
+    /// apiCall() de main.js con la API de la sesión actual.
+    pub fn api_call(&self, method: &str, route: &str, body: Option<&Value>, timeout: Duration) -> Value {
+        api::call(self.api_ready(), method, route, body, timeout)
+    }
+
+    /// `bot-control` → { ok: true } o { ok: false, code, error }. Lo que llega de
+    /// la ventana nunca pasa tal cual a la API: se reconstruye campo a campo.
     pub fn control(&self, action: Option<&Value>, opts: Option<&Value>) -> Value {
-        let fail = json!({ "ok": false });
-        let Some(action) = action.and_then(Value::as_str).filter(|a| CONTROL_ACTIONS.contains(a)) else { return fail };
-        let api = {
-            let i = self.lock();
-            if i.pid.is_none() {
-                return fail;
-            }
-            match i.api.clone() {
-                Some(a) => a,
-                None => return fail,
-            }
+        let filters = self.lock().filters.clone();
+        let body = match control_body(action, opts, &filters) {
+            Ok(b) => b,
+            Err(e) => return e,
         };
-        let mut body = json!({ "action": action });
-        if action == "autoplay" {
-            body["enabled"] = json!(opts.and_then(|o| o.get("enabled")) == Some(&Value::Bool(true)));
-        }
-        if let Some(g) = opts.and_then(|o| o.get("guildId")).and_then(Value::as_str) {
-            if (5..=25).contains(&g.len()) && g.bytes().all(|c| c.is_ascii_digit()) {
-                body["guildId"] = json!(g);
-            }
-        }
-        match api::request(&api, "POST", "/control", Some(&body)) {
-            Ok((status, _)) => json!({ "ok": status == 200 }),
-            Err(_) => fail,
+        let res = self.api_call("POST", "/control", Some(&body), api::TIMEOUT);
+        if res["ok"] == true {
+            json!({ "ok": true })
+        } else {
+            res
         }
     }
 
@@ -387,11 +419,17 @@ impl BotManager {
             }
             i.api = Some(api.clone());
         }
-        let health = api::request(&api, "GET", "/health", None);
-        let status = api::request(&api, "GET", "/status", None);
+        let (health, status) = thread::scope(|s| {
+            let h = s.spawn(|| api::request(&api, "GET", "/health", None, api::TIMEOUT));
+            let st = api::request(&api, "GET", "/status", None, api::TIMEOUT);
+            (h.join().unwrap_or_else(|_| Err("error".into())), st)
+        });
         match (health, status) {
-            (Ok((200, health)), Ok((200, status))) => {
-                if self.lock().generation == generation {
+            (Ok((200, health)), Ok((200, status))) if truthy(Some(&health)) && truthy(Some(&status)) => {
+                let mut i = self.lock();
+                if i.generation == generation {
+                    i.filters = valid_filters(status.get("filters"));
+                    drop(i);
                     let _ = self.app.emit("bot-status", json!({ "health": health, "status": status }));
                 }
             }
@@ -405,6 +443,99 @@ impl BotManager {
             }
         }
     }
+}
+
+/// `Number.isInteger(v) && v >= min && v <= max`.
+fn int_in(v: Option<&Value>, min: f64, max: f64) -> Option<&Value> {
+    let n = v?.as_f64()?;
+    (n.fract() == 0.0 && n >= min && n <= max).then_some(v?)
+}
+
+/// Id de Discord: solo cifras, de 5 a 25.
+pub fn is_snowflake(v: Option<&Value>) -> bool {
+    v.and_then(Value::as_str).is_some_and(|s| (5..=25).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// Filtros que anuncia /status: texto de 1 a 32 letras, cifras, _ o -.
+fn valid_filters(v: Option<&Value>) -> Vec<String> {
+    let Some(Value::Array(list)) = v else { return Vec::new() };
+    list.iter()
+        .filter_map(Value::as_str)
+        .filter(|f| (1..=32).contains(&f.len()) && f.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
+        .map(str::to_string)
+        .collect()
+}
+
+fn invalid(error: &str) -> Value {
+    json!({ "ok": false, "code": "invalid", "error": error })
+}
+
+/// CONTROL_ACTIONS de main.js: el cuerpo de /control para esta acción, o el
+/// error que se devuelve a la ventana sin llamar al bot.
+fn control_body(action: Option<&Value>, opts: Option<&Value>, filters: &[String]) -> Result<Value, Value> {
+    let Some(action) = action.and_then(Value::as_str) else { return Err(invalid("Acción no válida.")) };
+    let get = |k: &str| opts.and_then(|o| o.as_object()).and_then(|o| o.get(k));
+    let args: Option<Value> = match action {
+        "skip" | "stop" | "pause" | "resume" | "replay" | "clear" => Some(json!({})),
+        "volume" => int_in(get("value"), 0.0, 200.0).map(|v| json!({ "value": v })),
+        "seek" => get("seconds")
+            .and_then(Value::as_f64)
+            .filter(|s| s.is_finite() && *s >= 0.0 && *s <= 86_400.0)
+            .map(|s| json!({ "seconds": s.floor() as u64 })),
+        "remove" => int_in(get("index"), 1.0, MAX_POS).map(|v| json!({ "index": v })),
+        "move" => match (int_in(get("from"), 1.0, MAX_POS), int_in(get("to"), 1.0, MAX_POS)) {
+            (Some(f), Some(t)) if f.as_f64() != t.as_f64() => Some(json!({ "from": f, "to": t })),
+            _ => None,
+        },
+        "filter" => match get("name") {
+            Some(Value::Null) => Some(json!({ "name": null })),
+            Some(Value::String(n)) if filters.contains(n) => Some(json!({ "name": n })),
+            _ => None,
+        },
+        "autoplay" => get("enabled").filter(|v| v.is_boolean()).map(|v| json!({ "enabled": v })),
+        _ => return Err(invalid("Acción no válida.")),
+    };
+    let Some(Value::Object(args)) = args else { return Err(invalid("Valor no válido.")) };
+    let mut body = serde_json::Map::new();
+    body.insert("action".into(), json!(action));
+    body.extend(args);
+    if is_snowflake(get("guildId")) {
+        body.insert("guildId".into(), get("guildId").cloned().unwrap_or_default());
+    }
+    Ok(Value::Object(body))
+}
+
+/// `bot-alerts-config`: el cuerpo de /alerts/config, campo a campo como main.js.
+pub fn alerts_config_body(cfg: Option<&Value>) -> Result<Value, Value> {
+    let get = |k: &str| cfg.and_then(|o| o.as_object()).and_then(|o| o.get(k));
+    if !is_snowflake(get("guildId")) {
+        return Err(invalid("Servidor no válido."));
+    }
+    let mut body = serde_json::Map::new();
+    body.insert("guildId".into(), get("guildId").cloned().unwrap_or_default());
+    // Un campo que no llega es `undefined` en main.js: no se toca.
+    if let Some(v) = get("enabled") {
+        if !v.is_boolean() {
+            return Err(invalid("Valor no válido."));
+        }
+        body.insert("enabled".into(), v.clone());
+    }
+    if let Some(v) = get("channelId") {
+        if !v.is_null() && !is_snowflake(Some(v)) {
+            return Err(invalid("Canal no válido."));
+        }
+        body.insert("channelId".into(), v.clone());
+    }
+    if let Some(v) = get("minDiscount") {
+        let Some(v) = int_in(Some(v), 0.0, 100.0) else { return Err(invalid("El descuento mínimo va de 0 a 100.")) };
+        body.insert("minDiscount".into(), v.clone());
+    }
+    Ok(Value::Object(body))
+}
+
+/// `bot-history`: el límite si es un entero de 1 a 100; si no, 30.
+pub fn history_limit(limit: Option<&Value>) -> u64 {
+    int_in(limit, 1.0, 100.0).and_then(Value::as_f64).map(|n| n as u64).unwrap_or(30)
 }
 
 /// Como main.js: saltos de línea → espacio, sin espacios a los lados, 500 caracteres como mucho.
@@ -452,6 +583,53 @@ fn force_kill(pid: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_como_main_js() {
+        let f = vec!["bassboost".to_string()];
+        let b = |a: Value, o: Value| control_body(Some(&a), Some(&o), &f);
+        assert_eq!(b(json!("skip"), json!({ "guildId": "123456" })).unwrap(), json!({ "action": "skip", "guildId": "123456" }));
+        assert_eq!(b(json!("skip"), json!({ "guildId": "12" })).unwrap(), json!({ "action": "skip" }));
+        assert_eq!(control_body(Some(&json!("pause")), None, &f).unwrap(), json!({ "action": "pause" }));
+        assert_eq!(b(json!("volume"), json!({ "value": 150 })).unwrap(), json!({ "action": "volume", "value": 150 }));
+        assert_eq!(b(json!("volume"), json!({ "value": 201 })).unwrap_err()["error"], "Valor no válido.");
+        assert_eq!(b(json!("volume"), json!({ "value": 1.5 })).unwrap_err()["code"], "invalid");
+        assert_eq!(b(json!("seek"), json!({ "seconds": 12.9 })).unwrap(), json!({ "action": "seek", "seconds": 12 }));
+        assert!(b(json!("seek"), json!({ "seconds": -1 })).is_err());
+        assert!(b(json!("seek"), json!({ "seconds": "5" })).is_err());
+        assert_eq!(b(json!("move"), json!({ "from": 2, "to": 1 })).unwrap(), json!({ "action": "move", "from": 2, "to": 1 }));
+        assert!(b(json!("move"), json!({ "from": 2, "to": 2 })).is_err());
+        assert!(b(json!("remove"), json!({ "index": 0 })).is_err());
+        assert_eq!(b(json!("filter"), json!({ "name": null })).unwrap(), json!({ "action": "filter", "name": null }));
+        assert_eq!(b(json!("filter"), json!({ "name": "bassboost" })).unwrap()["name"], "bassboost");
+        assert!(b(json!("filter"), json!({ "name": "nightcore" })).is_err());
+        assert!(b(json!("filter"), json!({})).is_err());
+        assert_eq!(b(json!("autoplay"), json!({ "enabled": false })).unwrap(), json!({ "action": "autoplay", "enabled": false }));
+        assert!(b(json!("autoplay"), json!({ "enabled": 1 })).is_err());
+        assert_eq!(b(json!("hack"), json!({})).unwrap_err()["error"], "Acción no válida.");
+        assert_eq!(b(json!("toString"), json!({})).unwrap_err()["error"], "Acción no válida.");
+        assert_eq!(control_body(None, None, &f).unwrap_err()["error"], "Acción no válida.");
+    }
+
+    #[test]
+    fn avisos_e_historial() {
+        let c = |v: Value| alerts_config_body(Some(&v));
+        assert_eq!(c(json!({ "guildId": "x" })).unwrap_err()["error"], "Servidor no válido.");
+        assert_eq!(c(json!({ "guildId": "123456" })).unwrap(), json!({ "guildId": "123456" }));
+        assert_eq!(
+            c(json!({ "guildId": "123456", "enabled": true, "channelId": null, "minDiscount": 50, "otro": 1 })).unwrap(),
+            json!({ "guildId": "123456", "enabled": true, "channelId": null, "minDiscount": 50 })
+        );
+        assert_eq!(c(json!({ "guildId": "123456", "enabled": null })).unwrap_err()["error"], "Valor no válido.");
+        assert_eq!(c(json!({ "guildId": "123456", "channelId": "abc" })).unwrap_err()["error"], "Canal no válido.");
+        assert_eq!(c(json!({ "guildId": "123456", "minDiscount": 101 })).unwrap_err()["error"], "El descuento mínimo va de 0 a 100.");
+        assert!(alerts_config_body(None).is_err());
+        assert_eq!(history_limit(Some(&json!(40))), 40);
+        assert_eq!(history_limit(Some(&json!(0))), 30);
+        assert_eq!(history_limit(Some(&json!(2.5))), 30);
+        assert_eq!(history_limit(None), 30);
+        assert_eq!(valid_filters(Some(&json!(["bass-boost", "a b", "", 3, "x".repeat(33)]))), vec!["bass-boost"]);
+    }
 
     #[test]
     fn peticion_limpia() {

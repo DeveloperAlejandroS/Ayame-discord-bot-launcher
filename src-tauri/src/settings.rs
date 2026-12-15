@@ -1,4 +1,4 @@
-// Ajustes del launcher: { botDir, autoStart, tray }. Se guardan en el mismo
+// Ajustes del launcher: { botDir, autoStart, tray, openAtLogin }. Se guardan en el mismo
 // archivo que la versión Electron (~/.ayame-launcher.json), así las dos
 // versiones comparten carpeta del bot y opciones durante la transición.
 
@@ -40,6 +40,7 @@ pub fn save(data: &Value) -> Value {
         "botDir":    data.get("botDir").and_then(Value::as_str).unwrap_or(""),
         "autoStart": truthy(data.get("autoStart")),
         "tray":      truthy(data.get("tray")),
+        "openAtLogin": truthy(data.get("openAtLogin")),
     });
     let _ = std::fs::write(settings_path(), serde_json::to_string_pretty(&clean).unwrap_or_default());
     clean

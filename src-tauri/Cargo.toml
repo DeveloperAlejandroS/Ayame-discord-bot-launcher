@@ -16,6 +16,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 ureq = { version = "2", default-features = false, features = ["json"] }
 base64 = "0.22"
+tauri-plugin-opener = "2"
+tauri-plugin-autostart = "2"
+url = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

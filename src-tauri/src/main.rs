@@ -7,11 +7,13 @@ mod api;
 mod art;
 mod bot;
 mod envfile;
+mod external;
 mod resources;
 mod settings;
 
 use serde_json::{json, Value};
 use std::path::Path;
+use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent};
@@ -46,9 +48,9 @@ fn apply_tray(app: &AppHandle, enabled: bool) {
         return;
     }
     let build = || -> tauri::Result<()> {
-        let open = MenuItem::with_id(app, "open", "Abrir", true, None::<&str>)?;
+        let open = MenuItem::with_id(app, "open", "Abrir Ayame", true, None::<&str>)?;
         let sep = PredefinedMenuItem::separator(app)?;
-        let quit = MenuItem::with_id(app, "quit", "Cerrar launcher", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "quit", "Salir (apaga el bot)", true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &sep, &quit])?;
         let mut tray = TrayIconBuilder::with_id(TRAY_ID)
             .tooltip("Ayame")
@@ -90,6 +92,22 @@ fn tray_supported() -> bool {
     true
 }
 
+// ── Abrir con Windows ────────────────────────────────────────────────────────
+// Como applyLoginItem() de main.js: solo en Windows y macOS (en Linux no hace
+// nada). En Windows es el valor "Ayame Launcher" de HKCU\...\CurrentVersion\Run
+// apuntando a este .exe (tauri-plugin-autostart); en macOS, un LaunchAgent.
+#[cfg(any(windows, target_os = "macos"))]
+fn apply_login_item(app: &AppHandle, open_at_login: bool) {
+    use tauri_plugin_autostart::ManagerExt;
+    let launcher = app.autolaunch();
+    let res = if open_at_login { launcher.enable() } else { launcher.disable() };
+    if let Err(e) = res {
+        eprintln!("[Launcher] No se pudo cambiar \"abrir con Windows\": {e}");
+    }
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+fn apply_login_item(_app: &AppHandle, _open_at_login: bool) {}
+
 // ── Comandos (los canales de ipcMain de main.js) ─────────────────────────────
 
 /// `win-close`: salir del launcher (parando antes el bot).
@@ -113,13 +131,61 @@ fn bot_play(state: State<AppState>, query: Option<Value>) {
     state.bot.play(query.as_ref());
 }
 
-/// `bot-control` → { ok }.
+/// Llama a la API del bot en un hilo aparte (puede tardar hasta 2 minutos) y
+/// devuelve lo mismo que apiCall() de main.js.
+async fn on_bot(state: State<'_, AppState>, f: impl FnOnce(&bot::BotManager) -> Value + Send + 'static) -> Result<Value, ()> {
+    let bot = state.bot.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || f(&bot)).await.unwrap_or_else(|e| {
+        json!({ "ok": false, "code": "failed", "error": format!("Sin respuesta del bot ({e}).") })
+    }))
+}
+
+/// `bot-control` → { ok: true } o { ok: false, code, error }.
 #[tauri::command]
 async fn bot_control(state: State<'_, AppState>, action: Option<Value>, opts: Option<Value>) -> Result<Value, ()> {
-    let bot = state.bot.clone();
-    tauri::async_runtime::spawn_blocking(move || bot.control(action.as_ref(), opts.as_ref()))
-        .await
-        .or(Ok(json!({ "ok": false })))
+    on_bot(state, move |bot| bot.control(action.as_ref(), opts.as_ref())).await
+}
+
+/// `bot-ytdlp-update`: POST /ytdlp/update, 120 s.
+#[tauri::command]
+async fn bot_ytdlp_update(state: State<'_, AppState>) -> Result<Value, ()> {
+    on_bot(state, |bot| bot.api_call("POST", "/ytdlp/update", Some(&json!({})), Duration::from_secs(120))).await
+}
+
+/// `bot-history`: GET /history?limit=n (1–100, si no 30).
+#[tauri::command]
+async fn bot_history(state: State<'_, AppState>, limit: Option<Value>) -> Result<Value, ()> {
+    let route = format!("/history?limit={}", bot::history_limit(limit.as_ref()));
+    on_bot(state, move |bot| bot.api_call("GET", &route, None, api::TIMEOUT)).await
+}
+
+/// `bot-alerts`: GET /alerts, 5 s.
+#[tauri::command]
+async fn bot_alerts(state: State<'_, AppState>) -> Result<Value, ()> {
+    on_bot(state, |bot| bot.api_call("GET", "/alerts", None, Duration::from_secs(5))).await
+}
+
+/// `bot-alerts-check`: POST /alerts/check, 60 s.
+#[tauri::command]
+async fn bot_alerts_check(state: State<'_, AppState>) -> Result<Value, ()> {
+    on_bot(state, |bot| bot.api_call("POST", "/alerts/check", Some(&json!({})), Duration::from_secs(60))).await
+}
+
+/// `bot-alerts-config`: POST /alerts/config, 5 s, con los campos validados.
+#[tauri::command]
+async fn bot_alerts_config(state: State<'_, AppState>, cfg: Option<Value>) -> Result<Value, ()> {
+    let body = match bot::alerts_config_body(cfg.as_ref()) {
+        Ok(b) => b,
+        Err(e) => return Ok(e),
+    };
+    on_bot(state, move |bot| bot.api_call("POST", "/alerts/config", Some(&body), Duration::from_secs(5))).await
+}
+
+/// `open-external`: abre en el navegador un enlace de tienda (pantalla Avisos).
+/// Solo https y solo las webs de external::ALLOWED_HOSTS; devuelve si se abre.
+#[tauri::command]
+fn open_external(url: Option<Value>) -> bool {
+    external::open(url.as_ref())
 }
 
 #[tauri::command]
@@ -136,6 +202,7 @@ fn load_settings() -> Value {
 fn save_settings(app: AppHandle, data: Option<Value>) {
     let clean = settings::save(&data.unwrap_or(Value::Null));
     apply_tray(&app, clean["tray"] == true);
+    apply_login_item(&app, clean["openAtLogin"] == true);
 }
 
 const NOT_BOT_DIR: &str = "Esa carpeta no es la del bot (falta package.json).";
@@ -182,6 +249,9 @@ fn main() {
         // Solo un launcher: dos arrancarían dos bots con el mismo token. Abrirlo
         // otra vez trae al frente la ventana que ya está abierta.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        // "Abrir con Windows": se usa solo desde Rust (save_settings); la ventana
+        // no tiene permisos para sus comandos.
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
             let bot = bot::BotManager::new(app.handle().clone());
             bot.spawn_loops();
@@ -212,6 +282,12 @@ fn main() {
             bot_stop,
             bot_play,
             bot_control,
+            bot_ytdlp_update,
+            bot_history,
+            bot_alerts,
+            bot_alerts_check,
+            bot_alerts_config,
+            open_external,
             get_default_dir,
             load_settings,
             save_settings,

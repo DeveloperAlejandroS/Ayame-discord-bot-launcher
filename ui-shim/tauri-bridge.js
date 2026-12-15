@@ -49,6 +49,8 @@
     listen(event, e => cb(pick(e.payload))).catch(err => console.error(`[tauri-bridge] listen ${event}:`, err));
   };
   const same = p => p;
+  // Si falla la propia llamada a Rust, lo mismo que devolvería main.js ante un fallo.
+  const api  = (cmd, args) => invoke(cmd, args).catch(err => ({ ok: false, code: 'failed', error: `Sin respuesta del launcher (${err}).` }));
 
   const ayame = {
     minimize:      () => { appWindow.minimize().catch(() => {}); },
@@ -57,7 +59,14 @@
     start:         dir => send('bot_start', { dir }),
     stop:          () => send('bot_stop'),
     play:          query => send('bot_play', { query }),
-    control:       (action, opts) => invoke('bot_control', { action, opts }).catch(() => ({ ok: false })),
+    // Llamadas a la API del bot: siempre { ok: true, data } o { ok: false, code, error }.
+    control:       (action, opts) => api('bot_control', { action, opts }),
+    updateYtdlp:   () => api('bot_ytdlp_update'),
+    history:       limit => api('bot_history', { limit }),
+    alerts:        () => api('bot_alerts'),
+    alertsCheck:   () => api('bot_alerts_check'),
+    alertsConfig:  cfg => api('bot_alerts_config', { cfg }),
+    openExternal:  url => invoke('open_external', { url }).catch(() => false),
     getDefaultDir: () => invoke('get_default_dir'),
     loadSettings:  () => invoke('load_settings'),
     saveSettings:  d => send('save_settings', { data: d }),

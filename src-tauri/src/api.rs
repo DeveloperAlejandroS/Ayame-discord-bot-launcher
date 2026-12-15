@@ -1,13 +1,15 @@
 // API local del bot. El bot escucha en 127.0.0.1 y deja el puerto y un token en
 // .ayame-api.json (ver src/api.js del bot). De ahí salen los servidores, la
 // posición de la canción, la pausa y el autoplay, y por ahí van los botones de
-// Canciones. La ventana nunca ve el token: todo pasa por aquí.
+// Canciones, Avisos, Salud e historial. La ventana nunca ve el token: todo pasa
+// por aquí.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
 
-const TIMEOUT: Duration = Duration::from_millis(1500);
+/// Tiempo por defecto de una petición (apiRequest de main.js).
+pub const TIMEOUT: Duration = Duration::from_millis(1500);
 const MAX_BODY: u64 = 1_000_000;
 
 #[derive(Clone, Debug)]
@@ -28,9 +30,24 @@ pub fn read_info(dir: &Path, start_ms: i64) -> Option<ApiInfo> {
     Some(ApiInfo { port, token: v.get("token")?.as_str()?.to_string() })
 }
 
-/// Pide `route` a la API. Devuelve (código HTTP, JSON de la respuesta).
-pub fn request(info: &ApiInfo, method: &str, route: &str, body: Option<&Value>) -> Result<(u16, Value), String> {
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).build();
+/// Lee .ayame-api.json sin mirar la fecha: para saber si hay un bot de esta
+/// carpeta encendido fuera del launcher (otherBotRunning de main.js).
+pub fn read_info_any(dir: &Path) -> Option<ApiInfo> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(".ayame-api.json")).ok()?).ok()?;
+    let port = v.get("port")?.as_f64().filter(|p| p.fract() == 0.0 && *p >= 0.0 && *p <= 65535.0)? as u16;
+    Some(ApiInfo { port, token: v.get("token")?.as_str()?.to_string() })
+}
+
+/// ¿Responde con 200 el /health de ese bot? (1 s como mucho, como main.js).
+pub fn other_bot_running(dir: &Path) -> bool {
+    let Some(info) = read_info_any(dir) else { return false };
+    matches!(request(&info, "GET", "/health", None, Duration::from_millis(1000)), Ok((200, _)))
+}
+
+/// Pide `route` a la API. Devuelve (código HTTP, JSON de la respuesta). Si la
+/// respuesta no es JSON, el JSON es null (como main.js), no un error.
+pub fn request(info: &ApiInfo, method: &str, route: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, Value), String> {
+    let agent = ureq::AgentBuilder::new().timeout(timeout).build();
     let req = agent
         .request(method, &format!("http://127.0.0.1:{}{}", info.port, route))
         .set("Authorization", &format!("Bearer {}", info.token));
@@ -41,14 +58,70 @@ pub fn request(info: &ApiInfo, method: &str, route: &str, body: Option<&Value>) 
     let res = match res {
         Ok(r) => r,
         Err(ureq::Error::Status(_, r)) => r,
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(error_text(&e.to_string())),
     };
     let status = res.status();
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     use std::io::Read;
-    res.into_reader().take(MAX_BODY).read_to_string(&mut text).map_err(|e| e.to_string())?;
-    let json = serde_json::from_str(&text).map_err(|_| "respuesta no válida".to_string())?;
+    res.into_reader().take(MAX_BODY).read_to_end(&mut bytes).map_err(|e| error_text(&e.to_string()))?;
+    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     Ok((status, json))
+}
+
+/// Node dice "timeout" cuando se acaba el tiempo; ureq, "timed out".
+fn error_text(e: &str) -> String {
+    let low = e.to_ascii_lowercase();
+    if low.contains("timed out") || low.contains("timeout") {
+        "timeout".into()
+    } else {
+        e.to_string()
+    }
+}
+
+/// `body?.campo` de JavaScript: el campo si la respuesta es un objeto.
+fn field<'a>(body: &'a Value, key: &str) -> Option<&'a Value> {
+    body.as_object()?.get(key)
+}
+
+/// `a || b` de JavaScript con campos de la respuesta: el primero que sea "verdadero".
+fn first_truthy<'a>(body: &'a Value, keys: &[&str]) -> Option<&'a Value> {
+    keys.iter().filter_map(|k| field(body, k)).find(|v| crate::settings::truthy(Some(v)))
+}
+
+pub fn no_api() -> Value {
+    json!({ "ok": false, "code": "offline", "error": "El bot no está encendido o su API aún no responde." })
+}
+
+/// apiCall() de main.js: llamada a la API para la ventana. Siempre devuelve
+/// { ok: true, data } o { ok: false, code, error }, con los mismos códigos:
+/// offline (sin bot o sin API), missing (404: bot sin actualizar), busy (409),
+/// failed (cualquier otro fallo).
+pub fn call(info: Option<ApiInfo>, method: &str, route: &str, body: Option<&Value>, timeout: Duration) -> Value {
+    let Some(info) = info else { return no_api() };
+    match request(&info, method, route, body, timeout) {
+        Ok((status, res)) => result(status, res),
+        Err(e) => json!({ "ok": false, "code": "failed", "error": format!("Sin respuesta del bot ({e}).") }),
+    }
+}
+
+/// Lo que devuelve apiCall() para una respuesta con este código y este cuerpo.
+fn result(status: u16, body: Value) -> Value {
+    if status == 404 {
+        return json!({ "ok": false, "code": "missing", "error": "Esta versión del bot no lo tiene: actualiza y reinicia el bot." });
+    }
+    if status == 409 {
+        let msg = first_truthy(&body, &["message", "error"]).cloned().unwrap_or_else(|| json!("Ya se está haciendo."));
+        return json!({ "ok": false, "code": "busy", "error": msg });
+    }
+    // En JavaScript una lista también es un objeto.
+    if status != 200 || !(body.is_object() || body.is_array()) {
+        let error = match first_truthy(&body, &["error", "message"]) {
+            Some(Value::String(s)) => s.encode_utf16().take(300).collect::<Vec<_>>(),
+            _ => format!("El bot respondió {status}.").encode_utf16().collect(),
+        };
+        return json!({ "ok": false, "code": "failed", "error": String::from_utf16_lossy(&error) });
+    }
+    json!({ "ok": true, "data": body })
 }
 
 /// `Date.parse` para fechas ISO 8601 como las de `toISOString()`.
@@ -125,6 +198,21 @@ mod tests {
         assert_eq!(parse_iso_ms("2024-05-06T09:08:09.123+02:00"), Some(1_714_979_289_123));
         assert_eq!(parse_iso_ms("2024-05-06"), Some(1_714_953_600_000));
         assert_eq!(parse_iso_ms("ayer"), None);
+    }
+
+    #[test]
+    fn respuestas_como_apicall() {
+        assert_eq!(result(200, json!({ "a": 1 })), json!({ "ok": true, "data": { "a": 1 } }));
+        assert_eq!(result(404, Value::Null)["code"], "missing");
+        assert_eq!(result(409, json!({ "message": "ya", "error": "x" }))["error"], "ya");
+        assert_eq!(result(409, json!({ "message": "", "error": "x" }))["error"], "x");
+        assert_eq!(result(409, Value::Null)["error"], "Ya se está haciendo.");
+        assert_eq!(result(500, json!({ "error": "roto" })), json!({ "ok": false, "code": "failed", "error": "roto" }));
+        assert_eq!(result(500, json!({ "error": "x".repeat(400) }))["error"].as_str().unwrap().len(), 300);
+        assert_eq!(result(500, json!({ "error": 3 }))["error"], "El bot respondió 500.");
+        assert_eq!(result(200, Value::Null)["error"], "El bot respondió 200.");
+        assert_eq!(result(200, json!("texto"))["code"], "failed");
+        assert_eq!(call(None, "GET", "/alerts", None, TIMEOUT), no_api());
     }
 
     #[test]
