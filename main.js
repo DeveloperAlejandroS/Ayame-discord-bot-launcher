@@ -106,6 +106,10 @@ function createWindow() {
 
 // Solo una ventana del launcher: si ya hay una abierta, la segunda le pasa el
 // foco y se cierra (dos launchers arrancarían dos bots con el mismo token).
+// Mismo nombre de datos para `electron .` y para el .exe instalado: así el
+// bloqueo de una sola instancia vale para los dos y no pueden abrirse a la vez.
+app.setPath('userData', path.join(app.getPath('appData'), 'Ayame'));
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -145,10 +149,34 @@ function isBotDir(dir) {
   } catch { return false; }
 }
 
-ipcMain.on('bot-start', (_event, dir) => {
-  if (botProcess) return;
+// ¿Hay ya un bot de esta carpeta encendido fuera de este launcher (otra
+// terminal, otro launcher)? Se mira si su API local responde con su token.
+function otherBotRunning(dir) {
+  return new Promise(resolve => {
+    let info;
+    try { info = JSON.parse(fs.readFileSync(path.join(dir, '.ayame-api.json'), 'utf8')); } catch { return resolve(false); }
+    if (!Number.isInteger(info.port) || typeof info.token !== 'string') return resolve(false);
+    const req = http.request({ host: '127.0.0.1', port: info.port, path: '/health', method: 'GET',
+      headers: { Authorization: `Bearer ${info.token}` }, timeout: 1000 }, res => { res.resume(); resolve(res.statusCode === 200); });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+    req.end();
+  });
+}
+
+let starting = false;
+ipcMain.on('bot-start', async (_event, dir) => {
+  if (botProcess || starting) return;
   if (!isBotDir(dir)) {
     log(`[Launcher] ❌ "${dir}" no es una carpeta del bot (falta package.json).\n`, 'stderr');
+    send('bot-stopped', 1);
+    return;
+  }
+  starting = true;
+  const busy = await otherBotRunning(dir).finally(() => { starting = false; });
+  if (botProcess) return;
+  if (busy) {
+    log('[Launcher] ❌ Ya hay un bot de esta carpeta encendido fuera del launcher. Ciérralo antes (dos bots con el mismo token se pisan).\n', 'stderr');
     send('bot-stopped', 1);
     return;
   }
