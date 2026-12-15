@@ -1058,10 +1058,14 @@ function paintHealth() {
   // yt-dlp
   if (!on || !h) setHealth('ytdlp', 'off', later);
   else if (!has('ytdlp')) setHealth('ytdlp', 'warn', update);
-  else if (typeof h.ytdlp !== 'string' || !h.ytdlp) setHealth('ytdlp', 'err', 'No encontrado');
   else {
-    const age = ytdlpAgeDays(h.ytdlp);
-    setHealth('ytdlp', age != null && age > 90 ? 'warn' : 'ok', age != null && age > 90 ? `${h.ytdlp} · antigua` : h.ytdlp);
+    // El bot manda { path, version, autoUpdate }; versiones viejas, solo el texto.
+    const v = typeof h.ytdlp === 'string' ? h.ytdlp : h.ytdlp?.version;
+    if (typeof v !== 'string' || !v) setHealth('ytdlp', 'err', 'No encontrado');
+    else {
+      const age = ytdlpAgeDays(v);
+      setHealth('ytdlp', age != null && age > 90 ? 'warn' : 'ok', age != null && age > 90 ? `${v} · antigua` : v);
+    }
   }
   $('ytdlp-btn').disabled = !on || ytdlpBusy;
 
