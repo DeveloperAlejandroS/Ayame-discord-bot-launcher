@@ -91,10 +91,23 @@ function createWindow() {
   win.loadFile('index.html');
 }
 
-app.whenReady().then(() => {
+// Solo una ventana del launcher: si ya hay una abierta, la segunda le pasa el
+// foco y se cierra (dos launchers arrancarían dos bots con el mismo token).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    showWindow();
+  });
+  app.whenReady().then(start);
+}
+
+function start() {
   createWindow();
   applyTray(!!loadSettings().tray);
-});
+}
 app.on('window-all-closed', () => app.quit());
 // Antes de salir se espera a que el bot cierre, para que deje el canal de voz.
 app.on('before-quit', event => {
