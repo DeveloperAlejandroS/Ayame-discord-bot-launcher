@@ -187,6 +187,11 @@ nav { display: flex; gap: 2px; margin-left: 12px; }
 
 /* ── Consola ───────────────────────────────────────────────────────────── */
 .art-console { right: 0; top: 56px; width: 250px; }
+/* Imagen pequeña: también se difumina por abajo para que no acabe en un corte recto */
+.art-console {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28%), linear-gradient(to top, transparent 0%, #000 30%);
+  -webkit-mask-composite: source-in;
+}
 .head-row { display: flex; gap: 26px; align-items: flex-start; max-width: 680px; }
 .head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .head-row .stats { flex: 1; min-width: 220px; padding-top: 22px; }
