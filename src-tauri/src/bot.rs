@@ -1,19 +1,28 @@
-// El proceso del bot: arrancar con `npm start`, leer su salida y pararlo sin
-// cortar en seco, para que salga del canal de voz.
+// El proceso del bot y todo lo que main.js (Electron) hace alrededor de él:
+// arrancar con `npm start`, reenviar su salida a la ventana, pararlo sin cortar
+// en seco (para que salga del canal de voz), contar canciones y saltos, pedir
+// canciones por .play-trigger, consultar la API local cada 2 s y medir RAM/CPU.
+// Los eventos y sus datos son los mismos que en Electron:
+//   bot-log { text, stream } · bot-started · bot-stopped código
+//   resource-update { bot, launcher, uptime, songs, skips } · bot-status { health, status }
 
-use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, State};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{api, envfile, settings, AppState};
+use crate::api::{self, ApiInfo};
+use crate::resources::Monitor;
 
 const STOP_GRACE: Duration = Duration::from_secs(5);
+const POLL_EVERY: Duration = Duration::from_secs(2);
+const TRIGGER_EVERY: Duration = Duration::from_millis(250);
+const CONTROL_ACTIONS: &[&str] = &["pause", "resume", "skip", "stop", "autoplay"];
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -21,11 +30,15 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 struct Inner {
     pid: Option<u32>,
     stdin: Option<ChildStdin>,
-    stopping: bool,
-    exit_after: bool,
-    started_at: Option<Instant>,
+    stopping: bool,         // Stop pulsado, esperando a que el bot cierre
+    quitting: bool,         // se sale del launcher en cuanto el bot cierre
+    started: Option<(Instant, i64)>, // arranque: reloj monotónico y ms desde 1970
     dir: Option<PathBuf>,
-    generation: u64,
+    generation: u64,        // cada arranque tiene la suya (descarta hilos viejos)
+    songs: u64,
+    skips: u64,
+    api: Option<ApiInfo>,   // { port, token } de la sesión actual
+    play_requests: VecDeque<String>,
 }
 
 #[derive(Clone)]
@@ -34,32 +47,8 @@ pub struct BotManager {
     inner: Arc<Mutex<Inner>>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BotStatus {
-    pub running: bool,
-    pub stopping: bool,
-    pub pid: Option<u32>,
-    pub uptime_sec: u64,
-    bot_dir: Option<String>,
-}
-
-/// Lee un flujo por líneas completas (sin romper caracteres) y emite cada una.
-fn pump(app: AppHandle, stream: impl Read + Send + 'static, name: &'static str) {
-    thread::spawn(move || {
-        let mut reader = BufReader::new(stream);
-        let mut buf = Vec::new();
-        loop {
-            buf.clear();
-            match reader.read_until(b'\n', &mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {
-                    let text = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
-                    let _ = app.emit("bot-log", json!({ "text": text, "stream": name }));
-                }
-            }
-        }
-    });
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
 pub fn hidden(cmd: &mut Command) -> &mut Command {
@@ -71,44 +60,86 @@ pub fn hidden(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Texto como lo pondría una plantilla de JavaScript (`${dir}`).
+fn js_text(v: Option<&Value>) -> String {
+    match v {
+        None => "undefined".into(),
+        Some(Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    }
+}
+
 impl BotManager {
     pub fn new(app: AppHandle) -> Self {
         Self { app, inner: Arc::new(Mutex::new(Inner::default())) }
     }
 
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn is_running(&self) -> bool {
-        self.inner.lock().unwrap().pid.is_some()
+        self.lock().pid.is_some()
     }
 
-    pub fn dir(&self) -> Option<PathBuf> {
-        self.inner.lock().unwrap().dir.clone()
+    fn log(&self, text: impl Into<String>, stream: &str) {
+        let _ = self.app.emit("bot-log", json!({ "text": text.into(), "stream": stream }));
     }
 
-    pub fn generation(&self) -> u64 {
-        self.inner.lock().unwrap().generation
+    /// Lee un flujo por líneas completas: un bloque de salida puede cortar por
+    /// la mitad una línea [AYAME:*] larga o un carácter.
+    fn pump(&self, stream: impl Read + Send + 'static, name: &'static str, generation: u64) {
+        let me = self.clone();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stream);
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                match reader.read_until(b'\n', &mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        let line = String::from_utf8_lossy(&buf);
+                        let line = line.strip_suffix('\n').unwrap_or(&line);
+                        let line = line.strip_suffix('\r').unwrap_or(line);
+                        if name == "stdout" {
+                            // Estadísticas a partir de las líneas estructuradas del bot
+                            let mut i = me.lock();
+                            if i.generation == generation {
+                                if line.starts_with("[AYAME:TRACK]") {
+                                    i.songs += 1;
+                                }
+                                if line.starts_with("[AYAME:SKIP]") {
+                                    i.skips += 1;
+                                }
+                            }
+                        }
+                        me.log(format!("{line}\n"), name);
+                    }
+                }
+            }
+        });
     }
 
-    pub fn pid(&self) -> Option<u32> {
-        self.inner.lock().unwrap().pid
-    }
-
-    pub fn status(&self) -> BotStatus {
-        let i = self.inner.lock().unwrap();
-        BotStatus {
-            running: i.pid.is_some(),
-            stopping: i.stopping,
-            pid: i.pid,
-            uptime_sec: i.started_at.map(|t| t.elapsed().as_secs()).unwrap_or(0),
-            bot_dir: i.dir.as_ref().map(|d| d.display().to_string()),
-        }
-    }
-
-    pub fn start(&self, dir: PathBuf) -> Result<(), String> {
-        let mut i = self.inner.lock().unwrap();
+    /// `bot-start`: arranca `npm start` en la carpeta elegida.
+    pub fn start(&self, dir_arg: Option<&Value>) {
+        let mut i = self.lock();
         if i.pid.is_some() {
-            return Err("El bot ya está en marcha.".into());
+            return;
         }
-        // Una petición de la versión anterior del launcher no debe sonar al arrancar.
+        let Some(dir) = crate::settings::bot_dir_arg(dir_arg) else {
+            drop(i);
+            self.log(format!("[Launcher] ❌ \"{}\" no es una carpeta del bot (falta package.json).\n", js_text(dir_arg)), "stderr");
+            let _ = self.app.emit("bot-stopped", 1);
+            return;
+        };
+
+        i.dir = Some(dir.clone());
+        i.started = Some((Instant::now(), now_ms()));
+        i.api = None;
+        i.songs = 0;
+        i.skips = 0;
+        // Que no suene una petición de la sesión anterior.
+        i.play_requests.clear();
         let _ = std::fs::remove_file(dir.join(".play-trigger"));
 
         #[cfg(windows)]
@@ -118,6 +149,7 @@ impl BotManager {
             let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
             let mut c = Command::new(PathBuf::from(root).join("System32").join("cmd.exe"));
             c.args(["/d", "/s", "/c", "npm start"]);
+            c.env("AYAME_LAUNCHER", "1"); // el bot atiende "shutdown" por su entrada estándar
             c
         };
         #[cfg(unix)]
@@ -128,53 +160,61 @@ impl BotManager {
             c
         };
         cmd.current_dir(&dir)
-            .env("AYAME_LAUNCHER", "1") // el bot atiende "shutdown" por su entrada estándar
-            .env("NO_COLOR", "1")
-            .env("FORCE_COLOR", "0")
+            .env("FORCE_COLOR", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         hidden(&mut cmd);
 
-        let mut child = cmd.spawn().map_err(|e| format!("No se pudo arrancar el bot: {e}"))?;
-        pump(self.app.clone(), child.stdout.take().unwrap(), "stdout");
-        pump(self.app.clone(), child.stderr.take().unwrap(), "stderr");
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                i.started = None;
+                drop(i);
+                self.log(format!("[Launcher] ❌ No se pudo arrancar el bot: {e}\n"), "stderr");
+                let _ = self.app.emit("bot-stopped", e.raw_os_error().map(|c| -c).unwrap_or(1));
+                return;
+            }
+        };
 
         i.generation += 1;
         let generation = i.generation;
         i.pid = Some(child.id());
         i.stdin = child.stdin.take();
         i.stopping = false;
-        i.started_at = Some(Instant::now());
-        i.dir = Some(dir.clone());
         drop(i);
+
+        self.pump(child.stdout.take().expect("stdout"), "stdout", generation);
+        self.pump(child.stderr.take().expect("stderr"), "stderr", generation);
 
         let me = self.clone();
         thread::spawn(move || {
             let code = child.wait().ok().and_then(|s| s.code());
-            let exit_after = {
-                let mut i = me.inner.lock().unwrap();
+            let quitting = {
+                let mut i = me.lock();
                 i.pid = None;
                 i.stdin = None;
                 i.stopping = false;
-                i.started_at = None;
-                i.exit_after
+                i.started = None;
+                i.api = None;
+                i.quitting
             };
-            let _ = me.app.emit("bot-stopped", json!({ "code": code }));
-            if exit_after {
+            let _ = me.app.emit("bot-stopped", code);
+            if quitting {
                 me.app.exit(0);
             }
         });
 
-        api::spawn_events(self.clone(), self.app.clone(), dir, generation);
-        let _ = self.app.emit("bot-started", json!({}));
-        Ok(())
+        let _ = self.app.emit("bot-started", ());
     }
 
-    /// Linux: SIGTERM al grupo. Windows (sin SIGTERM entre procesos): "shutdown"
-    /// por la entrada estándar. Si no cierra a tiempo, se fuerza.
+    /// Para el bot sin cortar en seco, para que salga del canal de voz: en
+    /// Linux/macOS con SIGTERM al grupo; en Windows, que no tiene SIGTERM entre
+    /// procesos, escribiendo "shutdown" en su entrada estándar. Si no cierra a
+    /// tiempo, se fuerza. Hasta que el proceso termina no se puede arrancar
+    /// otro, así nunca hay dos bots con el mismo token.
     pub fn stop(&self) {
-        let mut i = self.inner.lock().unwrap();
+        let mut i = self.lock();
         let Some(pid) = i.pid else { return };
         if i.stopping {
             return;
@@ -194,32 +234,195 @@ impl BotManager {
         thread::spawn(move || {
             thread::sleep(STOP_GRACE);
             let still = {
-                let i = me.inner.lock().unwrap();
+                let i = me.lock();
                 i.pid == Some(pid) && i.generation == generation
             };
             if !still {
                 return;
             }
             force_kill(pid);
+            // Si ni así termina, no dejar el launcher abierto sin ventana.
             thread::sleep(Duration::from_secs(2));
-            let (alive, exit_after) = {
-                let i = me.inner.lock().unwrap();
-                (i.pid == Some(pid), i.exit_after)
+            let (alive, quitting) = {
+                let i = me.lock();
+                (i.pid == Some(pid), i.quitting)
             };
-            if alive && exit_after {
-                me.app.exit(1); // no dejar el launcher vivo sin ventana
+            if alive && quitting {
+                me.app.exit(1);
             }
         });
     }
 
-    pub fn stop_then_exit(&self) {
-        self.inner.lock().unwrap().exit_after = true;
-        if self.is_running() {
-            self.stop();
-        } else {
+    /// Salir del launcher: si el bot está encendido, se esconde la ventana, se
+    /// para el bot y se sale en cuanto cierre (como `before-quit` en Electron).
+    pub fn quit(&self) {
+        let running = {
+            let mut i = self.lock();
+            i.quitting = true;
+            i.pid.is_some()
+        };
+        if !running {
             self.app.exit(0);
+            return;
+        }
+        if let Some(w) = self.app.get_webview_window("main") {
+            let _ = w.hide();
+        }
+        self.stop();
+    }
+
+    pub fn is_quitting(&self) -> bool {
+        self.lock().quitting
+    }
+
+    /// `bot-play`: deja la petición en cola; el hilo de .play-trigger la envía.
+    pub fn play(&self, query: Option<&Value>) {
+        let Some(query) = query.and_then(Value::as_str) else { return };
+        let mut i = self.lock();
+        if i.pid.is_none() {
+            return;
+        }
+        let clean = clean_query(query);
+        if clean.is_empty() {
+            return;
+        }
+        i.play_requests.push_back(clean.clone());
+        drop(i);
+        self.log(format!("[Launcher] Requesting: !play {clean}\n"), "stdout");
+    }
+
+    /// `bot-control`: pausa, reanudar, saltar, detener y autoplay por la API.
+    pub fn control(&self, action: Option<&Value>, opts: Option<&Value>) -> Value {
+        let fail = json!({ "ok": false });
+        let Some(action) = action.and_then(Value::as_str).filter(|a| CONTROL_ACTIONS.contains(a)) else { return fail };
+        let api = {
+            let i = self.lock();
+            if i.pid.is_none() {
+                return fail;
+            }
+            match i.api.clone() {
+                Some(a) => a,
+                None => return fail,
+            }
+        };
+        let mut body = json!({ "action": action });
+        if action == "autoplay" {
+            body["enabled"] = json!(opts.and_then(|o| o.get("enabled")) == Some(&Value::Bool(true)));
+        }
+        if let Some(g) = opts.and_then(|o| o.get("guildId")).and_then(Value::as_str) {
+            if (5..=25).contains(&g.len()) && g.bytes().all(|c| c.is_ascii_digit()) {
+                body["guildId"] = json!(g);
+            }
+        }
+        match api::request(&api, "POST", "/control", Some(&body)) {
+            Ok((status, _)) => json!({ "ok": status == 200 }),
+            Err(_) => fail,
         }
     }
+
+    /// Hilos de fondo: recursos y API cada 2 s, y .play-trigger cada 250 ms.
+    pub fn spawn_loops(&self) {
+        // ── Recursos ──
+        let me = self.clone();
+        thread::spawn(move || {
+            let mut monitor = Monitor::new();
+            loop {
+                thread::sleep(POLL_EVERY);
+                let (pid, uptime, songs, skips) = {
+                    let i = me.lock();
+                    let uptime = i.started.map(|(t, _)| t.elapsed().as_secs()).unwrap_or(0);
+                    (i.pid, uptime, i.songs, i.skips)
+                };
+                let (bot, launcher) = monitor.read(pid);
+                let _ = me.app.emit(
+                    "resource-update",
+                    json!({ "bot": bot, "launcher": launcher, "uptime": uptime, "songs": songs, "skips": skips }),
+                );
+            }
+        });
+
+        // ── Estado de la API local ──
+        let me = self.clone();
+        thread::spawn(move || loop {
+            thread::sleep(POLL_EVERY);
+            me.poll_status();
+        });
+
+        // ── .play-trigger ──
+        // El bot vigila este archivo en su carpeta (ver src/index.js del bot) y lo
+        // borra al leerlo. Solo cabe una petición: la siguiente espera a que desaparezca.
+        let me = self.clone();
+        thread::spawn(move || loop {
+            thread::sleep(TRIGGER_EVERY);
+            let mut i = me.lock();
+            if i.pid.is_none() || i.stopping || i.play_requests.is_empty() {
+                continue;
+            }
+            let Some(file) = i.dir.as_ref().map(|d| d.join(".play-trigger")) else { continue };
+            if file.exists() {
+                continue;
+            }
+            let query = i.play_requests.pop_front().unwrap_or_default();
+            drop(i);
+            if let Err(e) = std::fs::write(&file, query) {
+                me.log(format!("[Launcher] ❌ No se pudo enviar la canción: {e}\n"), "stderr");
+            }
+        });
+    }
+
+    fn poll_status(&self) {
+        let (generation, dir, start_ms, api) = {
+            let i = self.lock();
+            if i.pid.is_none() || i.stopping {
+                return;
+            }
+            let (Some(dir), Some((_, start_ms))) = (i.dir.clone(), i.started) else { return };
+            (i.generation, dir, start_ms, i.api.clone())
+        };
+        let Some(api) = api.or_else(|| api::read_info(&dir, start_ms)) else { return };
+        {
+            let mut i = self.lock();
+            if i.generation != generation {
+                return;
+            }
+            i.api = Some(api.clone());
+        }
+        let health = api::request(&api, "GET", "/health", None);
+        let status = api::request(&api, "GET", "/status", None);
+        match (health, status) {
+            (Ok((200, health)), Ok((200, status))) => {
+                if self.lock().generation == generation {
+                    let _ = self.app.emit("bot-status", json!({ "health": health, "status": status }));
+                }
+            }
+            (Ok(_), Ok(_)) => {}
+            // Se vuelve a leer el archivo en la próxima vuelta.
+            _ => {
+                let mut i = self.lock();
+                if i.generation == generation {
+                    i.api = None;
+                }
+            }
+        }
+    }
+}
+
+/// Como main.js: saltos de línea → espacio, sin espacios a los lados, 500 caracteres como mucho.
+fn clean_query(query: &str) -> String {
+    let mut out = String::new();
+    let mut in_break = false;
+    for c in query.chars() {
+        if c == '\r' || c == '\n' {
+            if !in_break {
+                out.push(' ');
+            }
+            in_break = true;
+        } else {
+            out.push(c);
+            in_break = false;
+        }
+    }
+    out.trim().chars().take(500).collect()
 }
 
 #[cfg(unix)]
@@ -246,88 +449,14 @@ fn force_kill(pid: u32) {
     signal_group(pid, true);
 }
 
-// ── Comandos ─────────────────────────────────────────────────────────────────
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[tauri::command]
-pub fn bot_start(state: State<AppState>) -> Result<BotStatus, String> {
-    let dir = settings::bot_dir(&state).ok_or("No encuentro la carpeta del bot. Elígela en Ajustes.")?;
-    state.bot.start(dir)?;
-    Ok(state.bot.status())
-}
-
-#[tauri::command]
-pub fn bot_stop(state: State<AppState>) -> BotStatus {
-    state.bot.stop();
-    state.bot.status()
-}
-
-#[tauri::command]
-pub fn bot_status(state: State<AppState>) -> BotStatus {
-    state.bot.status()
-}
-
-fn logs_dir(dir: &PathBuf) -> PathBuf {
-    let env = envfile::read_map(dir);
-    let logs = env.get("LOG_DIR").cloned().unwrap_or_else(|| "logs".into());
-    let p = PathBuf::from(&logs);
-    if p.is_absolute() { p } else { dir.join(p) }
-}
-
-/// Últimas líneas del archivo de log más reciente del bot.
-#[tauri::command]
-pub fn read_log_tail(state: State<AppState>, lines: Option<usize>) -> Result<serde_json::Value, String> {
-    let dir = settings::bot_dir(&state).ok_or("Sin carpeta del bot.")?;
-    let logs = logs_dir(&dir);
-    let newest = std::fs::read_dir(&logs)
-        .map_err(|_| "Todavía no hay logs.".to_string())?
-        .filter_map(|e| e.ok())
-        .filter(|e| {
-            let n = e.file_name().to_string_lossy().to_string();
-            n.starts_with("ayame-") && n.ends_with(".log")
-        })
-        .max_by_key(|e| e.file_name());
-    let Some(file) = newest else { return Ok(json!({ "file": null, "lines": [] })) };
-    let text = std::fs::read(file.path()).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&text);
-    let all: Vec<&str> = text.lines().collect();
-    let n = lines.unwrap_or(400).min(5000);
-    let tail = &all[all.len().saturating_sub(n)..];
-    Ok(json!({ "file": file.file_name().to_string_lossy(), "lines": tail }))
-}
-
-#[tauri::command]
-pub fn open_folder(app: AppHandle, state: State<AppState>, which: String) -> Result<(), String> {
-    let path = match which.as_str() {
-        "bot" => settings::bot_dir(&state),
-        "logs" => settings::bot_dir(&state).map(|d| logs_dir(&d)),
-        "art" => crate::art::art_dir(&app, &state),
-        _ => None,
+    #[test]
+    fn peticion_limpia() {
+        assert_eq!(clean_query("  hola\r\n\nmundo  "), "hola mundo");
+        assert_eq!(clean_query(&"a".repeat(600)).len(), 500);
+        assert_eq!(clean_query("\n"), "");
     }
-    .ok_or("No encuentro esa carpeta.")?;
-    std::fs::create_dir_all(&path).ok();
-    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
-}
-
-/// `yt-dlp -U` con la ruta que use el bot.
-#[tauri::command]
-pub async fn ytdlp_update(state: State<'_, AppState>) -> Result<String, String> {
-    let dir = settings::bot_dir(&state);
-    let exe = dir
-        .as_ref()
-        .and_then(|d| envfile::read_map(d).get("YTDLP_PATH").cloned())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "yt-dlp".into());
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut c = Command::new(&exe);
-        c.arg("-U");
-        if let Some(d) = dir {
-            c.current_dir(d);
-        }
-        let out = hidden(&mut c).output().map_err(|e| format!("No se pudo ejecutar yt-dlp: {e}"))?;
-        let mut text = String::from_utf8_lossy(&out.stdout).to_string();
-        text.push_str(&String::from_utf8_lossy(&out.stderr));
-        Ok(text.trim().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }

@@ -1,12 +1,10 @@
 // RAM y CPU solo de la app: el bot (con npm, yt-dlp y ffmpeg) y el launcher
-// (con su WebView). La CPU es el % del total del equipo, como el Administrador de tareas.
+// (con su WebView). Mismo formato que resources.js: { ram (MB), cpu (%) }.
+// La CPU es el % del total del equipo, como el Administrador de tareas.
 
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-use tauri::State;
-
-use crate::AppState;
 
 pub struct Monitor {
     sys: Option<System>,
@@ -19,13 +17,6 @@ pub struct Usage {
     cpu: f32, // %
 }
 
-#[derive(Serialize)]
-pub struct Resources {
-    bot: Option<Usage>,
-    launcher: Usage,
-    uptime: u64,
-}
-
 impl Monitor {
     pub fn new() -> Self {
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
@@ -34,7 +25,8 @@ impl Monitor {
 
     fn tree(sys: &System, root: u32) -> HashSet<Pid> {
         let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
-        for (pid, p) in sys.processes() {
+        // En Linux sysinfo también lista los hilos, con la RAM de su proceso: fuera.
+        for (pid, p) in sys.processes().iter().filter(|(_, p)| p.thread_kind().is_none()) {
             if let Some(parent) = p.parent() {
                 children.entry(parent).or_default().push(*pid);
             }
@@ -79,11 +71,4 @@ impl Monitor {
         self.sys = Some(sys);
         out
     }
-}
-
-#[tauri::command]
-pub fn resources(state: State<AppState>) -> Resources {
-    let status = state.bot.status();
-    let (bot, launcher) = state.monitor.lock().unwrap().read(status.pid);
-    Resources { bot, launcher, uptime: status.uptime_sec }
 }

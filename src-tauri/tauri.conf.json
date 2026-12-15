@@ -4,7 +4,12 @@
   "version": "2.0.0",
   "identifier": "dev.alejandros.ayame-launcher",
   "build": {
-    "frontendDist": "../ui"
+    "frontendDist": "../ui",
+    "beforeDevCommand": {
+      "script": "node scripts/build-ui.js",
+      "wait": true
+    },
+    "beforeBuildCommand": "node scripts/build-ui.js"
   },
   "app": {
     "withGlobalTauri": true,
@@ -14,7 +19,7 @@
         "title": "Ayame Launcher",
         "width": 1280,
         "height": 780,
-        "minWidth": 1024,
+        "minWidth": 1040,
         "minHeight": 680,
         "decorations": false,
         "center": true,
@@ -22,12 +27,24 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: https://i.ytimg.com https://*.ytimg.com https://*.sndcdn.com",
+        "font-src": "'self' data:",
+        "connect-src": "ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -37,7 +54,9 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Spanish"]
+        "languages": [
+          "Spanish"
+        ]
       }
     }
   }

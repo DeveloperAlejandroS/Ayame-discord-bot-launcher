@@ -13,3 +13,6 @@ src-tauri/gen/
 
 # Ilustraciones del personaje (arte de terceros): solo en local, no se suben
 art/
+
+# Interfaz de Tauri: la genera scripts/build-ui.js a partir de index.html y renderer.js
+ui/

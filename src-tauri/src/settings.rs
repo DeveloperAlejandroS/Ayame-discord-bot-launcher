@@ -1,123 +1,121 @@
-// Ajustes del launcher (carpeta del bot, carpeta de arte, tema), guardados en la
-// carpeta de configuración de la app.
+// Ajustes del launcher: { botDir, autoStart, tray }. Se guardan en el mismo
+// archivo que la versión Electron (~/.ayame-launcher.json), así las dos
+// versiones comparten carpeta del bot y opciones durante la transición.
 
-use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
 
-use crate::AppState;
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Settings {
-    pub bot_dir: Option<String>,
-    pub art_dir: Option<String>,
-    pub theme: Option<String>,
-    pub start_with_launcher: Option<bool>,
+pub fn home_dir() -> PathBuf {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn file(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
+fn settings_path() -> PathBuf {
+    home_dir().join(".ayame-launcher.json")
 }
 
-pub fn load(app: &AppHandle) -> Settings {
-    file(app)
-        .and_then(|f| std::fs::read_to_string(f).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// Lo guardado tal cual (un objeto), o {} si no hay archivo o no se entiende.
+pub fn load() -> Value {
+    std::fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| Value::Object(Map::new()))
 }
 
-fn save(app: &AppHandle, s: &Settings) -> Result<(), String> {
-    let f = file(app).ok_or("sin carpeta de configuración")?;
-    if let Some(dir) = f.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+/// Verdadero/falso al estilo de `!!valor` en JavaScript.
+pub fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
     }
-    std::fs::write(&f, serde_json::to_string_pretty(s).unwrap()).map_err(|e| e.to_string())
 }
 
+/// Limpia y guarda como saveSettings() de main.js. Devuelve lo guardado.
+pub fn save(data: &Value) -> Value {
+    let clean = json!({
+        "botDir":    data.get("botDir").and_then(Value::as_str).unwrap_or(""),
+        "autoStart": truthy(data.get("autoStart")),
+        "tray":      truthy(data.get("tray")),
+    });
+    let _ = std::fs::write(settings_path(), serde_json::to_string_pretty(&clean).unwrap_or_default());
+    clean
+}
+
+/// Igual que isBotDir() de main.js: ruta absoluta, carpeta y con package.json.
 pub fn is_bot_dir(dir: &Path) -> bool {
-    dir.is_absolute() && dir.join("package.json").is_file() && dir.join("src").join("index.js").is_file()
+    dir.is_absolute() && dir.is_dir() && dir.join("package.json").exists()
 }
 
-/// Carpetas desde el ejecutable hacia arriba (y la de trabajo), para encontrar
-/// el bot y el arte junto al launcher sin configurar nada.
-fn ancestors() -> Vec<PathBuf> {
+/// Lo mismo, para un valor que llega de la ventana (puede no ser texto).
+pub fn bot_dir_arg(v: Option<&Value>) -> Option<PathBuf> {
+    let s = v?.as_str()?;
+    let p = PathBuf::from(s);
+    is_bot_dir(&p).then_some(p)
+}
+
+/// Carpeta del launcher (la del ejecutable) y sus superiores, y la de trabajo.
+/// En Electron el launcher es la carpeta de main.js; aquí, la del .exe.
+fn launcher_dirs() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for start in [std::env::current_exe().ok(), std::env::current_dir().ok()].into_iter().flatten() {
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    for start in [exe_dir, std::env::current_dir().ok()].into_iter().flatten() {
         for a in start.ancestors().take(6) {
-            out.push(a.to_path_buf());
+            if !out.contains(&a.to_path_buf()) {
+                out.push(a.to_path_buf());
+            }
         }
     }
     out
 }
 
-pub fn guess_bot_dir() -> Option<PathBuf> {
-    for a in ancestors() {
+/// Carpeta por defecto: el bot junto al launcher si está ahí (`../bot` o
+/// `../Ayame_discord_bot`); si no, ~/Ayame_discord_bot.
+pub fn default_dir() -> String {
+    for base in launcher_dirs() {
+        let Some(parent) = base.parent() else { continue };
         for name in ["bot", "Ayame_discord_bot"] {
-            let d = a.join(name);
+            let d = parent.join(name);
             if is_bot_dir(&d) {
-                return Some(d);
+                return d.display().to_string();
             }
         }
     }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
-    let d = PathBuf::from(home).join("Ayame_discord_bot");
-    is_bot_dir(&d).then_some(d)
+    home_dir().join("Ayame_discord_bot").display().to_string()
 }
 
-pub fn guess_art_dir(app: &AppHandle) -> Option<PathBuf> {
-    for a in ancestors() {
-        let d = a.join("art");
-        if a.join("src-tauri").is_dir() && d.is_dir() {
-            return Some(d);
-        }
+/// Carpeta art/ junto al launcher (como Electron: art/ al lado de index.html).
+/// Instalado: junto al .exe. En desarrollo: la raíz del repositorio.
+pub fn art_dir() -> Option<PathBuf> {
+    launcher_dirs().into_iter().map(|d| d.join("art")).find(|d| d.is_dir())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truthy_como_js() {
+        assert!(!truthy(None));
+        assert!(!truthy(Some(&json!(0))));
+        assert!(!truthy(Some(&json!(""))));
+        assert!(truthy(Some(&json!("x"))));
+        assert!(truthy(Some(&json!({}))));
     }
-    let d = app.path().app_config_dir().ok()?.join("art");
-    d.is_dir().then_some(d)
-}
 
-/// Carpeta del bot en uso: la guardada si sigue siendo válida, si no la que se encuentre.
-pub fn bot_dir(state: &AppState) -> Option<PathBuf> {
-    let saved = state.settings.lock().unwrap().bot_dir.clone();
-    saved.map(PathBuf::from).filter(|d| is_bot_dir(d)).or_else(guess_bot_dir)
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsView {
-    #[serde(flatten)]
-    saved: Settings,
-    bot_dir_resolved: Option<String>,
-    bot_dir_valid: bool,
-    art_dir_resolved: Option<String>,
-}
-
-#[tauri::command]
-pub fn get_settings(app: AppHandle, state: State<AppState>) -> SettingsView {
-    let saved = state.settings.lock().unwrap().clone();
-    let bot = bot_dir(&state);
-    let art = saved
-        .art_dir
-        .clone()
-        .map(PathBuf::from)
-        .filter(|d| d.is_dir())
-        .or_else(|| guess_art_dir(&app));
-    SettingsView {
-        bot_dir_valid: bot.is_some(),
-        bot_dir_resolved: bot.map(|p| p.display().to_string()),
-        art_dir_resolved: art.map(|p| p.display().to_string()),
-        saved,
+    #[test]
+    fn carpeta_del_bot() {
+        let dir = std::env::temp_dir().join(format!("ayame-settest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!is_bot_dir(&dir));
+        std::fs::write(dir.join("package.json"), "{}").unwrap();
+        assert!(is_bot_dir(&dir));
+        assert!(!is_bot_dir(Path::new("relativa")));
+        assert_eq!(bot_dir_arg(Some(&json!(42))), None);
+        assert_eq!(bot_dir_arg(Some(&json!(dir.display().to_string()))), Some(dir.clone()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
-}
-
-#[tauri::command]
-pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<SettingsView, String> {
-    if let Some(dir) = settings.bot_dir.as_deref() {
-        if !is_bot_dir(Path::new(dir)) {
-            return Err(format!("\"{dir}\" no es la carpeta del bot (falta package.json o src/index.js)."));
-        }
-    }
-    save(&app, &settings)?;
-    *state.settings.lock().unwrap() = settings;
-    Ok(get_settings(app, state))
 }
