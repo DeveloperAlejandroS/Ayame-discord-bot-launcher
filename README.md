@@ -39,6 +39,33 @@ Las imágenes de Ayame van en `art/` (`home.jpg`, `console.jpg`, `logs.jpg`, `so
 suben al repositorio** (están en `.gitignore`), porque son arte de terceros. Si falta alguna, esa
 pantalla se ve igual pero sin ilustración.
 
+## Versión Tauri
+
+La versión nueva del launcher (más ligera que Electron) está en `src-tauri/` y usa **la misma
+interfaz**: `index.html` y `renderer.js` no se copian a mano. `scripts/build-ui.js` genera `ui/`
+(no se sube) a partir de ellos y añade `ui-shim/tauri-bridge.js`, que define `window.ayame` igual que
+`preload.js` pero sobre Tauri. Cualquier cambio en la interfaz de Electron vale para las dos.
+
+Hace falta Node 22, Rust estable y, en Linux, `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+libayatana-appindicator3-dev`.
+
+```bash
+npm install
+npm run tauri:dev     # abre el launcher en modo desarrollo
+npm run tauri:build   # compila y crea el instalador
+```
+
+- **Instalador de Windows:** `src-tauri/target/release/bundle/nsis/Ayame Launcher_*_x64-setup.exe`.
+  GitHub Actions (`.github/workflows/tauri-windows.yml`) lo compila en cada push a `main` y a
+  `claude/**` y lo deja como artefacto `ayame-launcher-windows`.
+- **Ilustraciones:** igual que en Electron, en una carpeta `art/` junto al launcher (al lado del
+  `.exe` instalado, o en la raíz del repositorio en desarrollo). No van en el instalador ni en el
+  repositorio: el launcher las lee al abrirse.
+- **Ajustes:** se guardan en el mismo `~/.ayame-launcher.json` que Electron, así que las dos
+  versiones comparten la carpeta del bot, "iniciar al abrir" y la bandeja.
+- **Transición:** la versión Electron sigue funcionando como siempre (`launch.cmd`, `launch.sh` o
+  `npm start`). No abras las dos a la vez con el bot encendido.
+
 ## Nota sobre `--no-sandbox`
 
 `launch.sh` y `npm start` usan `--no-sandbox` (`launch.cmd` no lo necesita) porque en muchas distros (p. ej. Ubuntu 24.04)
