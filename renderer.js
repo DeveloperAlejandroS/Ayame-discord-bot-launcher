@@ -51,6 +51,7 @@ const optOn = id => $(id).getAttribute('aria-pressed') === 'true';
 function setStatus(text, kind = '') {
   $('set-status').textContent = text;
   $('set-status').className = kind;
+  if (kind === 'ok') toast(text.toUpperCase());
 }
 
 function markDirty() {
@@ -224,6 +225,7 @@ function paintPower() {
   const lit  = mode === 'off' ? 1 : mode === 'on' ? 3 : 2;
   bars.forEach((b, i) => b.classList.toggle('lit', i >= 3 - lit));
   $('power').classList.toggle('busy', state.busy);
+  $('power').classList.toggle('on', mode === 'on');
   $('power-text').textContent = { on: 'EN LÍNEA', off: 'DORMIDA', starting: 'DESPERTANDO', stopping: 'APAGANDO' }[mode];
   $('power').setAttribute('aria-label', state.running ? 'Detener el bot' : 'Iniciar el bot');
   $('power').disabled = state.busy;
@@ -466,6 +468,7 @@ window.ayame.onStatus(({ health, status }) => {
 
   const live = queues.find(q => q.current) ?? queues[0] ?? null;
   state.live = live;
+  state.liveAt = performance.now(); // desde aquí se cuenta el tiempo en local
   if (live?.current) {
     updateNowPlaying(live.current);
     renderQueue(live.tracks ?? [], live.total ?? 0);
@@ -545,17 +548,33 @@ function sourceOf(url) {
   return '';
 }
 
+// El bot dice por dónde va cada 2 s; entre medias el launcher sigue contando
+// solo, así la barra y el reloj avanzan seguidos en vez de saltar de 2 en 2.
+function livePosition() {
+  const t = state.current;
+  const live = state.live;
+  if (!live?.current || !t || live.current.title !== t.title || !Number.isFinite(live.positionSec)) return null;
+  const dur = live.current.durationSec || Infinity;
+  const running = !live.paused && state.running;
+  const extra = running && state.liveAt ? (performance.now() - state.liveAt) / 1000 : 0;
+  return Math.min(dur, live.positionSec + Math.min(extra, 10)); // sin noticias 10 s: no inventar más
+}
+
 function paintProgress() {
   const t   = state.current;
-  const pos = state.live?.current && t && state.live.current.title === t.title ? state.live.positionSec : null;
+  const pos = livePosition();
   const dur = state.live?.current?.durationSec;
   const ratio = seekRatio ?? (pos != null && dur ? pos / dur : 0);
+  const filled = ratio * SEGS;
   $('np-segs').querySelectorAll('span').forEach((s, i) => {
-    s.classList.toggle('on', i < Math.round(ratio * SEGS));
+    s.classList.toggle('on', i < Math.floor(filled));
     s.classList.toggle('ghost', seekRatio != null);
+    // el segmento a medias se va llenando poco a poco
+    const part = i === Math.floor(filled) && seekRatio == null ? filled - i : 0;
+    s.style.setProperty('--part', `${(part * 100).toFixed(1)}%`);
   });
   const time = seekRatio != null && dur ? `→ ${formatSec(seekRatio * dur)} / ${formatSec(dur)}`
-    : pos != null && dur ? `${formatSec(pos)} / ${formatSec(dur)}` : (t?.duration || '');
+    : pos != null && dur ? `${formatSec(Math.floor(pos))} / ${formatSec(dur)}` : (t?.duration || '');
   $('np-time').textContent = time;
   $('home-np-time').textContent = t ? time : '';
 }
@@ -595,6 +614,13 @@ const NEW_ACTIONS = new Set(['replay', 'clear', 'volume', 'seek', 'remove', 'mov
 
 async function control(action, opts = {}) {
   const res = await window.ayame.control(action, { guildId: state.live?.guildId, ...opts });
+  if (res?.ok && res.state && state.live && res.state.guildId === state.live.guildId) {
+    // La respuesta trae el estado nuevo: se pinta ya, sin esperar al siguiente sondeo.
+    Object.assign(state.live, res.state);
+    state.liveAt = performance.now();
+    paintControls();
+    paintProgress();
+  }
   if (!res?.ok) {
     let msg = res?.error || 'sin respuesta';
     if (NEW_ACTIONS.has(action) && res?.code === 'failed') msg += ' ¿Bot sin actualizar? Actualiza y reinicia el bot.';
@@ -666,6 +692,7 @@ segsBar.addEventListener('pointerup', () => {
   seekRatio = null;
   if (dur > 0) {
     state.live.positionSec = sec;
+    state.liveAt = performance.now();
     control('seek', { seconds: Math.min(sec, Math.max(0, dur - 1)) });
   }
   paintProgress();
@@ -1123,12 +1150,31 @@ function triggerPlay() {
   if (!query || !state.running) return;
   window.ayame.play(query);
   $('search-status').textContent = `Pedido: ${query}`;
+  toast('CANCIÓN PEDIDA');
   $('search-input').value = '';
   setTimeout(() => {
     if ($('search-status').textContent.startsWith('Pedido:'))
       $('search-status').textContent = 'Enviado. Esperando a que Ayame la ponga…';
   }, 2000);
 }
+
+// Repinta la barra 4 veces por segundo mientras suena algo.
+setInterval(() => {
+  if (state.live?.current && !state.live.paused && seekRatio == null && !document.hidden) paintProgress();
+}, 250);
+
+// Aviso flotante corto ("Guardado", "Canción pedida"...)
+let toastTimer = null;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('show');
+  void t.offsetWidth; // reinicia la animación
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+setTimeout(() => $('splash')?.remove(), 1600);
 
 // ── Init ───────────────────────────────────────────────────────────────────
 paintPower();
