@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('ayame', {
   start:          (dir) => ipcRenderer.send('bot-start', dir),
   stop:           () => ipcRenderer.send('bot-stop'),
   play:           (query) => ipcRenderer.send('bot-play', query),
+  control:        (action, opts) => ipcRenderer.invoke('bot-control', action, opts),
   getDefaultDir:  () => ipcRenderer.invoke('get-default-dir'),
   loadSettings:   () => ipcRenderer.invoke('load-settings'),
   saveSettings:   (d) => ipcRenderer.send('save-settings', d),
@@ -16,4 +17,5 @@ contextBridge.exposeInMainWorld('ayame', {
   onStarted:      (cb) => ipcRenderer.on('bot-started',     ()    => cb()),
   onStopped:      (cb) => ipcRenderer.on('bot-stopped',     (_, c) => cb(c)),
   onResources:    (cb) => ipcRenderer.on('resource-update', (_, d) => cb(d)),
+  onStatus:       (cb) => ipcRenderer.on('bot-status',      (_, d) => cb(d)),
 });

@@ -6,6 +6,7 @@ const path = require('path');
 const os   = require('os');
 const fs   = require('fs');
 const readline = require('readline');
+const http = require('http');
 const { createMonitor } = require('./resources');
 
 let win;
@@ -36,10 +37,10 @@ function log(text, stream = 'stdout') { send('bot-log', { text, stream }); }
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1160, height: 720,
-    minWidth: 900, minHeight: 600,
+    width: 1280, height: 780,
+    minWidth: 1040, minHeight: 680,
     frame: false,
-    backgroundColor: '#0d0d12',
+    backgroundColor: '#E4E4E6',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -89,6 +90,7 @@ ipcMain.on('bot-start', (_event, dir) => {
 
   botDir    = dir;
   startTime = Date.now();
+  api       = null;
   stats     = { songs: 0, skips: 0 };
 
   clearPlayRequests(); // que no suene una petición de la sesión anterior
@@ -121,6 +123,7 @@ ipcMain.on('bot-start', (_event, dir) => {
 
   proc.on('close', code => {
     botProcess = null;
+    api        = null;
     startTime  = null;
     stopping   = false;
     clearTimeout(stopTimer);
@@ -185,6 +188,76 @@ setInterval(() => {
     skips:  stats.skips,
   });
 }, 2000);
+
+// ── API local del bot ─────────────────────────────────────────────────────────
+// El bot escucha en 127.0.0.1 y deja el puerto y un token en .ayame-api.json
+// (ver src/api.js del bot). De ahí salen los servidores, la posición de la
+// canción, la pausa y el autoplay, y por ahí van los botones de Canciones.
+
+let api     = null; // { port, token } de la sesión actual
+let polling = false;
+
+function readApiInfo() {
+  try {
+    const info = JSON.parse(fs.readFileSync(path.join(botDir, '.ayame-api.json'), 'utf8'));
+    // Un archivo de una sesión anterior (el bot se cerró de golpe) no vale.
+    if (!(Date.parse(info.startedAt) >= startTime - 2000)) return null;
+    if (!Number.isInteger(info.port) || typeof info.token !== 'string') return null;
+    return { port: info.port, token: info.token };
+  } catch { return null; }
+}
+
+function apiRequest(method, route, body) {
+  return new Promise((resolve, reject) => {
+    if (!api) return reject(new Error('API no disponible'));
+    const data = body ? JSON.stringify(body) : null;
+    const headers = { Authorization: `Bearer ${api.token}` };
+    if (data) Object.assign(headers, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) });
+    const req = http.request({ host: '127.0.0.1', port: api.port, path: route, method, headers, timeout: 1500 }, res => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { if (text.length < 1_000_000) text += chunk; });
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, body: JSON.parse(text) }); }
+        catch { reject(new Error('respuesta no válida')); }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+setInterval(async () => {
+  if (!botProcess || stopping || polling) return;
+  polling = true;
+  try {
+    if (!api) api = readApiInfo();
+    if (!api) return;
+    const [health, status] = await Promise.all([apiRequest('GET', '/health'), apiRequest('GET', '/status')]);
+    if (health.status === 200 && status.status === 200) send('bot-status', { health: health.body, status: status.body });
+  } catch {
+    api = null; // se vuelve a leer el archivo en la próxima vuelta
+  } finally {
+    polling = false;
+  }
+}, 2000);
+
+const CONTROL_ACTIONS = new Set(['pause', 'resume', 'skip', 'stop', 'autoplay']);
+
+ipcMain.handle('bot-control', async (_, action, opts) => {
+  if (!botProcess || !api || !CONTROL_ACTIONS.has(action)) return { ok: false };
+  const body = { action };
+  if (action === 'autoplay') body.enabled = opts?.enabled === true;
+  if (typeof opts?.guildId === 'string' && /^\d{5,25}$/.test(opts.guildId)) body.guildId = opts.guildId;
+  try {
+    const res = await apiRequest('POST', '/control', body);
+    return { ok: res.status === 200 };
+  } catch {
+    return { ok: false };
+  }
+});
 
 // ── Bot play trigger (from Song List tab) ─────────────────────────────────────
 ipcMain.on('bot-play', (_, query) => {

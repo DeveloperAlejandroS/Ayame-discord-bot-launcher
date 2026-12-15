@@ -8,3 +8,6 @@ coverage/
 .idea/
 .vscode/
 *.sublime-project
+
+# Ilustraciones del personaje (arte de terceros): solo en local, no se suben
+art/
