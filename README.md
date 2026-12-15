@@ -73,9 +73,22 @@ npm run tauri:build   # compila y crea el instalador
   `.exe` instalado, o en la raíz del repositorio en desarrollo). No van en el instalador ni en el
   repositorio: el launcher las lee al abrirse.
 - **Ajustes:** se guardan en el mismo `~/.ayame-launcher.json` que Electron, así que las dos
-  versiones comparten la carpeta del bot, "iniciar al abrir" y la bandeja.
+  versiones comparten la carpeta del bot, "iniciar al abrir", "abrir con Windows" y la bandeja.
+- **Abrir con Windows:** como en Electron, solo en Windows (y macOS). La versión Tauri se apunta
+  a sí misma (el `.exe` de Tauri) en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` con el
+  nombre "Ayame Launcher"; la de Electron usa su propia entrada. Actívalo solo en la versión que uses.
+- **Avisos, Salud, historial y controles de Canciones:** van por la API local del bot con las mismas
+  peticiones, comprobaciones y tiempos de espera que en Electron (los comprueba Rust, no la ventana).
+  Los enlaces de tiendas se abren en el navegador solo si son https de Epic, Steam, GOG, Humble o
+  CheapShark.
+- **Nunca dos bots de la misma carpeta:** antes de arrancar se mira si ya responde la API de un bot
+  de esa carpeta (otra terminal, el launcher de Electron...) y, si es así, no se arranca. El bloqueo
+  de una sola ventana es propio de cada versión: una de Tauri y otra de Electron sí pueden estar
+  abiertas a la vez, pero no encender dos bots de la misma carpeta.
+- **Instalador:** `npm run dist` (electron-builder, con `art/` dentro) es solo de la versión Electron.
+  El de Tauri nunca lleva `art/`, ni en `ui/` ni en el instalador.
 - **Transición:** la versión Electron sigue funcionando como siempre (`launch.cmd`, `launch.sh` o
-  `npm start`). No abras las dos a la vez con el bot encendido.
+  `npm start`).
 
 ## Nota sobre `--no-sandbox`
 

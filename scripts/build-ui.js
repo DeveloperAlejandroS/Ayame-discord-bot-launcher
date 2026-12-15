@@ -10,7 +10,8 @@
 //  · Se añade <script src="tauri-bridge.js"> antes de renderer.js: define
 //    window.ayame (lo que en Electron hace preload.js) sobre la API de Tauri.
 //  · Se quita la CSP de index.html: la pone Tauri (tauri.conf.json → app.security.csp),
-//    que además tiene que dejar pasar su propio canal (ipc:).
+//    que además tiene que dejar pasar su propio canal (ipc:). Si las dos dejan de
+//    coincidir en lo demás, se avisa.
 //  · Las ilustraciones (src="art/...") pasan a data-art-src: art/ es arte de
 //    terceros, no se copia ni va en el instalador. El puente las pide al
 //    launcher, que las lee de la carpeta art/ junto al ejecutable.
@@ -59,6 +60,28 @@ function cssRefs(css) {
   return [...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map(m => m[2]);
 }
 
+/**
+ * Avisa si la CSP de index.html (Electron) y la de tauri.conf.json no dicen lo
+ * mismo: si la interfaz empieza a cargar algo nuevo (p. ej. imágenes de otra
+ * web), hay que permitirlo también en Tauri. connect-src es distinto a propósito:
+ * Tauri necesita su canal (ipc:) y Electron no deja conectar a nada.
+ */
+function checkCsp(page) {
+  const meta = page.match(/<meta\b[^>]*http-equiv=(["'])Content-Security-Policy\1[^>]*>/i);
+  const content = meta?.[0].match(/\bcontent=(["'])(.*?)\1/i)?.[2];
+  let tauri;
+  try { tauri = JSON.parse(fs.readFileSync(path.join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf8')).app?.security?.csp; } catch {}
+  if (!content || !tauri || typeof tauri !== 'object') return;
+  const norm = v => v.trim().split(/\s+/).sort().join(' ');
+  const electron = Object.fromEntries(content.split(';').map(d => d.trim()).filter(Boolean)
+    .map(d => { const [k, ...v] = d.split(/\s+/); return [k, norm(v.join(' '))]; }));
+  for (const k of new Set([...Object.keys(electron), ...Object.keys(tauri)])) {
+    if (k === 'connect-src') continue;
+    if (electron[k] !== (typeof tauri[k] === 'string' ? norm(tauri[k]) : undefined))
+      console.warn(`[build-ui] ⚠ CSP distinta en ${k}: index.html "${electron[k] ?? '—'}" · tauri.conf.json "${tauri[k] ?? '—'}".`);
+  }
+}
+
 // ── index.html ───────────────────────────────────────────────────────────────
 
 let html;
@@ -67,6 +90,7 @@ try { html = fs.readFileSync(path.join(ROOT, ENTRY), 'utf8'); } catch (e) { die(
 const rendererTag = /<script\b[^>]*\bsrc=(["'])renderer\.js\1[^>]*>\s*<\/script>/i;
 if (!rendererTag.test(html)) die(`${ENTRY} no carga renderer.js con <script src="renderer.js">.`);
 
+checkCsp(html);
 html = html.replace(/<meta\b[^>]*http-equiv=(["'])Content-Security-Policy\1[^>]*>\s*/gi, '');
 html = html.replace(/\bsrc=(["'])art\/([^"']+)\1/g, (_, q, name) => `data-art-src=${q}${name}${q}`);
 html = html.replace(rendererTag, tag => `<script src="${BRIDGE}"></script>\n${tag}`);

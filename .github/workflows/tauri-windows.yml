@@ -36,6 +36,7 @@ jobs:
       - name: Interfaz (ui/ desde index.html y renderer.js)
         run: node scripts/build-ui.js
 
+      # Solo el instalador de Tauri: electron-builder (npm run dist) no se usa aquí.
       - name: Compilar y empaquetar
         run: npx tauri build
 
@@ -56,6 +57,8 @@ jobs:
           node-version: 22
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -73,6 +76,10 @@ jobs:
       - name: cargo test
         working-directory: src-tauri
         run: cargo test
+
+      - name: cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: cargo build
         working-directory: src-tauri
