@@ -452,6 +452,9 @@ const PARTY_COLORS = ['#DE3E28', '#3F3F48', '#5865F2', '#AD2128'];
 window.ayame.onStatus(({ health, status }) => {
   if (!state.running) return;
   state.health  = health && typeof health === 'object' ? health : null;
+  const ytFailing = state.health?.youtube?.status === 'failing';
+  if (ytFailing && !state.ytWarned) toast('YOUTUBE ESTÁ FALLANDO · MIRA SALUD');
+  state.ytWarned = ytFailing;
   state.filters = Array.isArray(status?.filters) ? status.filters.filter(f => typeof f === 'string') : null;
   $('cnt-guilds').textContent = health?.guilds ?? '—';
 
@@ -1006,7 +1009,7 @@ $('al-check').addEventListener('click', async () => {
 // Cada fila: OK / AVISO / ERROR, o "—" si no se puede saber (bot dormido).
 const HEALTH_ROWS = [
   ['bot', 'BOT'], ['discord', 'DISCORD'], ['token', 'TOKEN'], ['node', 'NODE.JS'],
-  ['ytdlp', 'YT-DLP'], ['ffmpeg', 'FFMPEG'], ['launcher', 'LAUNCHER · RAM / CPU'], ['botram', 'RAM DEL BOT'],
+  ['ytdlp', 'YT-DLP'], ['youtube', 'YOUTUBE'], ['ffmpeg', 'FFMPEG'], ['launcher', 'LAUNCHER · RAM / CPU'], ['botram', 'RAM DEL BOT'],
 ];
 const CHIP_TEXT = { ok: 'OK', warn: 'AVISO', err: 'ERROR', off: '—' };
 
@@ -1095,6 +1098,16 @@ function paintHealth() {
     }
   }
   $('ytdlp-btn').disabled = !on || ytdlpBusy;
+
+  // YouTube: ¿deja reproducir? (el bot lo apunta con cada canción)
+  const yt = h?.youtube;
+  if (!on || !h) setHealth('youtube', 'off', later);
+  else if (!yt) setHealth('youtube', 'warn', update);
+  else if (yt.status === 'failing') {
+    const why = yt.lastError?.reason ? ` · ${yt.lastError.reason}` : '';
+    setHealth('youtube', 'err', `ESTÁ FALLANDO${why} · pulsa ACTUALIZAR YT-DLP`);
+  } else if (yt.status === 'ok') setHealth('youtube', 'ok', 'Reproduce bien');
+  else setHealth('youtube', 'off', 'Aún no ha sonado nada');
 
   // ffmpeg
   if (!on || !h) setHealth('ffmpeg', 'off', later);
