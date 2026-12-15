@@ -98,12 +98,25 @@
       img.style.display = 'none';
     }
   }
+  function loadOne(img) {
+    const name = img.getAttribute('data-art-src');
+    img.removeAttribute('data-art-src');
+    loadArt(img, name);
+  }
+  const loadIn = root => root.querySelectorAll('img[data-art-src]').forEach(loadOne);
+  // Each picture is a few MB once decoded: load the wallpaper, the welcome and the
+  // screen on show now, and every other screen the first time it opens.
   function loadAllArt() {
-    document.querySelectorAll('img[data-art-src]').forEach(img => {
-      const name = img.getAttribute('data-art-src');
-      img.removeAttribute('data-art-src');
-      loadArt(img, name);
+    document.querySelectorAll('body > img[data-art-src], #welcome img[data-art-src], .panel.active img[data-art-src]')
+      .forEach(loadOne);
+    const panels = document.querySelectorAll('.panel');
+    const seen = new MutationObserver(list => {
+      for (const m of list) {
+        const p = m.target;
+        if (p.classList.contains('active') && p.querySelector('img[data-art-src]')) loadIn(p);
+      }
     });
+    panels.forEach(p => seen.observe(p, { attributes: true, attributeFilter: ['class'] }));
   }
   // Una imagen que se ponga más tarde desde el código con src="art/..." tampoco
   // carga (art/ no va en la app): se reintenta por el launcher.

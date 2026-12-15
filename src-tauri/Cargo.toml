@@ -1,6 +1,6 @@
 [package]
 name = "ayame-launcher"
-version = "2.2.1"
+version = "2.2.2"
 description = "Ayame Launcher: arranca, para y controla el bot Ayame"
 edition = "2021"
 publish = false

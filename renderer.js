@@ -516,6 +516,8 @@ function parseDJState(line) {
 // Barra de progreso por segmentos, como una barra de vida
 const SEGS = 64;
 for (let i = 0; i < SEGS; i++) $('np-segs').append(el('span'));
+const segBars = [...$('np-segs').children];
+const progressPainted = { lit: 0, ghost: false, time: null };
 
 let lastTrackKey = '';
 function updateNowPlaying(track) {
@@ -529,7 +531,7 @@ function updateNowPlaying(track) {
   $('np-card').classList.toggle('idle', !track);
   if (!track) {
     $('home-np-title').textContent = 'Nothing playing';
-    $('home-np-time').textContent  = '';
+    $('home-np-time').textContent  = ''; progressPainted.time = null;
     $('np-req').textContent = '';
     paintProgress();
     return;
@@ -571,18 +573,27 @@ function paintProgress() {
   const pos = livePosition();
   const dur = state.live?.current?.durationSec;
   const ratio = seekRatio ?? (pos != null && dur ? pos / dur : 0);
-  const filled = ratio * SEGS;
-  $('np-segs').querySelectorAll('span').forEach((s, i) => {
-    s.classList.toggle('on', i < Math.floor(filled));
-    s.classList.toggle('ghost', seekRatio != null);
-    // el segmento a medias se va llenando poco a poco
-    const part = i === Math.floor(filled) && seekRatio == null ? filled - i : 0;
-    s.style.setProperty('--part', `${(part * 100).toFixed(1)}%`);
-  });
+  // Only touch the bars that changed: repainting 64 bars 4 times a second is wasted work.
+  const lit = Math.floor(ratio * SEGS);
+  const ghost = seekRatio != null;
+  if (lit !== progressPainted.lit || ghost !== progressPainted.ghost) {
+    const bars = segBars;
+    const from = ghost !== progressPainted.ghost ? 0 : Math.min(lit, progressPainted.lit);
+    const to   = ghost !== progressPainted.ghost ? SEGS : Math.max(lit, progressPainted.lit);
+    for (let i = Math.max(0, from); i < Math.min(SEGS, to); i++) {
+      bars[i].classList.toggle('on', i < lit);
+      bars[i].classList.toggle('ghost', ghost);
+    }
+    progressPainted.lit = lit;
+    progressPainted.ghost = ghost;
+  }
   const time = seekRatio != null && dur ? `→ ${formatSec(seekRatio * dur)} / ${formatSec(dur)}`
     : pos != null && dur ? `${formatSec(Math.floor(pos))} / ${formatSec(dur)}` : (t?.duration || '');
-  $('np-time').textContent = time;
-  $('home-np-time').textContent = t ? time : '';
+  if (time !== progressPainted.time) {
+    progressPainted.time = time;
+    $('np-time').textContent = time;
+    $('home-np-time').textContent = t ? time : '';
+  }
 }
 
 function paintControls() {

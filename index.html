@@ -29,7 +29,7 @@
   --card:  rgba(255, 255, 255, .9);
   --soft:  rgba(255, 255, 255, .6);
   --track: rgba(58, 29, 33, .1);
-  --glass: rgba(255, 255, 255, .26);
+  --glass: rgba(255, 255, 255, .3);  /* no backdrop blur: wall.jpg is already blurred, so it costs nothing per frame */
   --line:  rgba(255, 255, 255, .6);
   --round: 'Fredoka', 'Segoe UI', sans-serif;
   --mono:  'JetBrains Mono', Consolas, 'Cascadia Mono', monospace;
@@ -81,7 +81,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   -webkit-app-region: drag;
   position: fixed; z-index: 30; left: 26px; top: 50%; transform: translateY(-50%);
   width: 76px; padding: 14px 0; border-radius: 38px;
-  background: var(--glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  background: var(--glass);
   border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(90, 20, 25, .22);
   display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
@@ -126,7 +126,7 @@ nav { display: flex; flex-direction: column; gap: 10px; }
 .panel.active { display: flex; }
 .panel::before {
   content: ''; position: absolute; left: 128px; top: 36px; right: 24px; bottom: 84px; z-index: 0;
-  border-radius: 40px; background: var(--glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  border-radius: 40px; background: var(--glass);
   border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(90, 20, 25, .22); pointer-events: none;
 }
 .body {
@@ -274,7 +274,7 @@ nav { display: flex; flex-direction: column; gap: 10px; }
 #np-segs { display: flex; gap: 2px; align-items: center; height: 40px; }
 #np-segs span {
   flex: 1; height: 40%; border-radius: 2px;
-  background: linear-gradient(0deg, var(--acc) var(--part, 0%), rgba(255,255,255,.28) var(--part, 0%));
+  background: rgba(255,255,255,.28);
 }
 #np-segs span.on { background: var(--acc); }
 #np-segs span.on.ghost { background: #FF8A78; }
@@ -421,7 +421,7 @@ nav { display: flex; flex-direction: column; gap: 10px; }
 
 /* ── Welcome (first launch) ───────────────────────────────────────────── */
 #welcome { position: fixed; inset: 0; z-index: 80; overflow: hidden; display: none; animation: panel-in .4s ease both; }
-#welcome::before { content: ''; position: absolute; inset: 30px; border-radius: 40px; background: var(--glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border: 1px solid var(--line); }
+#welcome::before { content: ''; position: absolute; inset: 30px; border-radius: 40px; background: var(--glass); border: 1px solid var(--line); }
 #welcome.show { display: block; }
 #welcome.out { animation: splash-out .35s ease forwards; }
 #welcome .art { right: 80px; bottom: 0; height: 94%; animation: art-in .7s cubic-bezier(.2,.8,.2,1) both; }
@@ -455,7 +455,6 @@ nav { display: flex; flex-direction: column; gap: 10px; }
 @keyframes splash-name { from { opacity: 0; letter-spacing: 30px; } to { opacity: 1; letter-spacing: 2px; } }
 @keyframes splash-out  { to { opacity: 0; visibility: hidden; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@keyframes wave { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.6); } }
 
 .panel.active > .body { animation: panel-in .3s cubic-bezier(.2,.8,.2,1) both; }
 .panel.active > .hints { animation: panel-in .3s cubic-bezier(.2,.8,.2,1) .06s both; }
@@ -465,9 +464,6 @@ nav { display: flex; flex-direction: column; gap: 10px; }
 .q-row:nth-child(4) { animation-delay: .09s; } .q-row:nth-child(n+5) { animation-delay: .12s; }
 button { transition: background-color .15s, color .15s, transform .08s, filter .15s; }
 button:not(:disabled):active { transform: scale(.96); }
-#np-card:not(.idle).playing #np-segs span { animation: wave 1.4s ease-in-out infinite; transform-origin: center; }
-#np-card.playing #np-segs span:nth-child(3n) { animation-delay: .2s; }
-#np-card.playing #np-segs span:nth-child(3n+1) { animation-delay: .45s; }
 
 #splash {
   position: fixed; inset: 0; z-index: 100;
@@ -511,7 +507,7 @@ button:not(:disabled):active { transform: scale(.96); }
 <div id="splash" aria-hidden="true"><div class="s-name">AYA<span>ME</span></div><div class="s-bar"></div><div class="s-jp">余だよ！</div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="welcome" aria-label="Welcome">
-  <img class="art" src="art/ayame-kimono-negro.png" alt=""/>
+  <img class="art" loading="lazy" decoding="async" src="art/ayame-kimono-negro.png" alt=""/>
   <div class="w-body">
     <div class="w-dots" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
 
@@ -572,7 +568,7 @@ button:not(:disabled):active { transform: scale(.96); }
   <!-- ── Home ───────────────────────────────────────────────────────────── -->
   <section class="panel active" id="tab-home">
     <div class="vjp" aria-hidden="true">百鬼あやめ</div>
-    <img class="art art-home" src="art/ayame-guino.png" alt=""/>
+    <img class="art art-home" loading="lazy" decoding="async" src="art/ayame-guino.png" alt=""/>
 
     <div class="body">
       <div class="clock">
@@ -617,7 +613,7 @@ button:not(:disabled):active { transform: scale(.96); }
 
   <!-- ── Console ────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-runtime">
-    <img class="art art-console" src="art/ayame-chaqueta-roja.png" alt=""/>
+    <img class="art art-console" loading="lazy" decoding="async" src="art/ayame-chaqueta-roja.png" alt=""/>
 
     <div class="body">
       <div class="head-row">
@@ -652,7 +648,7 @@ button:not(:disabled):active { transform: scale(.96); }
 
   <!-- ── Logs ───────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-logs">
-    <img class="art art-logs" src="art/ayame-maid.png" alt=""/>
+    <img class="art art-logs" loading="lazy" decoding="async" src="art/ayame-maid.png" alt=""/>
 
     <div class="body">
       <div class="head">
@@ -682,7 +678,7 @@ button:not(:disabled):active { transform: scale(.96); }
 
   <!-- ── Music ──────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-songs">
-    <img class="art art-songs" src="art/ayame-chandal.png" alt=""/>
+    <img class="art art-songs" loading="lazy" decoding="async" src="art/ayame-chandal.png" alt=""/>
 
     <div class="body">
       <div class="head">
@@ -758,7 +754,7 @@ button:not(:disabled):active { transform: scale(.96); }
 
   <!-- ── Alerts ─────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-alerts">
-    <img class="art art-alerts" src="art/ayame-miko.png" alt=""/>
+    <img class="art art-alerts" loading="lazy" decoding="async" src="art/ayame-miko.png" alt=""/>
 
     <div class="body">
       <div class="head">
@@ -808,7 +804,7 @@ button:not(:disabled):active { transform: scale(.96); }
 
   <!-- ── Health ─────────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-health">
-    <img class="art art-health" src="art/ayame-uniforme-blanco.png" alt=""/>
+    <img class="art art-health" loading="lazy" decoding="async" src="art/ayame-uniforme-blanco.png" alt=""/>
 
     <div class="body">
       <div class="head">
@@ -827,7 +823,7 @@ button:not(:disabled):active { transform: scale(.96); }
 
   <!-- ── Settings ───────────────────────────────────────────────────────── -->
   <section class="panel" id="tab-settings">
-    <img class="art art-settings" src="art/ayame-lolita-rosa.png" alt=""/>
+    <img class="art art-settings" loading="lazy" decoding="async" src="art/ayame-lolita-rosa.png" alt=""/>
 
     <div class="body">
       <div class="head">
