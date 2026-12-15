@@ -19,6 +19,14 @@ pub struct AppState {
 
 fn main() {
     tauri::Builder::default()
+        // Solo un launcher: abrirlo otra vez trae al frente el que ya está abierto.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
