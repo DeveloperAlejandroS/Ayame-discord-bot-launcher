@@ -4,9 +4,43 @@
   "description": "Ayame Bot Launcher",
   "main": "main.js",
   "scripts": {
-    "start": "electron . --no-sandbox"
+    "start": "electron . --no-sandbox",
+    "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "DeveloperAlejandroS",
+  "build": {
+    "appId": "com.ayame.launcher",
+    "productName": "Ayame",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "resources.js",
+      "envfile.js",
+      "index.html",
+      "icon.png",
+      "art/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Ayame"
+    }
   }
 }
